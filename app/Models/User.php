@@ -199,9 +199,9 @@ class User extends Authenticatable
     {
         return $this->hasOne(UserSubscription::class)
             ->where('status', 'ACTIVE')
-            ->where(function($q) {
+            ->where(function ($q) {
                 $q->whereNull('expires_at')
-                  ->orWhere('expires_at', '>', now());
+                    ->orWhere('expires_at', '>', now());
             })
             ->latest('id');
     }
