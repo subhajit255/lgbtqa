@@ -10,6 +10,7 @@
   "require": {
     "php": "^8.2",
     "darkaonline/l5-swagger": "^8.6",
+    "google/apiclient": "^2.20",
     "guzzlehttp/guzzle": "^7.2",
     "laravel/framework": "^10.10",
     "laravel/passport": "^11.8",

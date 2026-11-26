@@ -45,4 +45,17 @@ return [
         'maps_api_key' => env('GOOGLE_API_KEY'),
     ],
 
+    'google_play' => [
+        'package_name' => env('GOOGLE_PLAY_PACKAGE_NAME'),
+        'credentials'  => env('GOOGLE_PLAY_CREDENTIALS', storage_path('app/google-service-account.json')),
+    ],
+
+    'apple_storekit' => [
+        'bundle_id'    => env('APPLE_STOREKIT_BUNDLE_ID'),
+        'key_id'       => env('APPLE_STOREKIT_KEY_ID'),
+        'issuer_id'    => env('APPLE_STOREKIT_ISSUER_ID'),
+        'private_key'  => env('APPLE_STOREKIT_PRIVATE_KEY_PATH', storage_path('app/apple-iap-key.p8')),
+        'environment'  => env('APPLE_STOREKIT_ENV', 'sandbox'), // 'sandbox' or 'production'
+    ],
+
 ];

@@ -15,6 +15,20 @@ class Transaction extends Model
         'amount' => 'decimal:2',
     ];
 
+    public function getPurchaseResponseAttribute($value)
+    {
+        if (is_string($value)) {
+            $decoded = json_decode($value, true);
+            return is_array($decoded) ? $decoded : $value;
+        }
+        return $value;
+    }
+
+    public function setPurchaseResponseAttribute($value)
+    {
+        $this->attributes['purchase_response'] = is_array($value) ? json_encode($value) : $value;
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class);

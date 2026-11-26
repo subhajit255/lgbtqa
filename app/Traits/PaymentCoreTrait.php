@@ -26,28 +26,38 @@ trait PaymentCoreTrait
      */
     public function grantSubscription($user, $plan, $storeType, $storeData, $status, $startsAt, $expiresAt)
     {
-        // Cancel any existing active subscriptions for this user if they are upgrading/switching
-        // Note: As per client rules, one paid membership per PM account
+        $subscriptionData = array_merge([
+            'user_id'    => $user->id,
+            'plan_id'    => $plan->id,
+            'store_type' => $storeType,
+            'status'     => $status,
+            'starts_at'  => $startsAt,
+            'expires_at' => $expiresAt,
+            'auto_renew' => true,
+        ], $storeData);
+
+        $key = null;
+        if (!empty($storeData['purchase_token'])) {
+            $key = ['purchase_token' => $storeData['purchase_token']];
+        } elseif (!empty($storeData['original_transaction_id'])) {
+            $key = ['original_transaction_id' => $storeData['original_transaction_id']];
+        } elseif (!empty($storeData['stripe_subscription_id'])) {
+            $key = ['stripe_subscription_id' => $storeData['stripe_subscription_id']];
+        }
+
+        $subscription = $key
+            ? UserSubscription::updateOrCreate($key, $subscriptionData)
+            : UserSubscription::create($subscriptionData);
+
+        // One paid membership per account: Cancel any other active subscriptions for this user
         if (in_array($status, ['ACTIVE', 'trialing'])) {
             UserSubscription::where('user_id', $user->id)
                 ->where('status', 'ACTIVE')
+                ->where('id', '!=', $subscription->id)
                 ->update(['status' => 'CANCELLED']);
         }
 
-        $subscriptionData = [
-            'user_id' => $user->id,
-            'plan_id' => $plan->id,
-            'store_type' => $storeType,
-            'status' => $status,
-            'starts_at' => $startsAt,
-            'expires_at' => $expiresAt,
-            'auto_renew' => true,
-        ];
-
-        // Merge store specific identifiers
-        $subscriptionData = array_merge($subscriptionData, $storeData);
-
-        return UserSubscription::create($subscriptionData);
+        return $subscription;
     }
 
     /**
@@ -63,18 +73,27 @@ trait PaymentCoreTrait
      */
     public function grantVoluntarySupport($user, $amount, $currency, $storeType, $storeData, $status)
     {
-        $supportData = [
-            'user_id' => $user->id,
-            'type' => 'ONE_TIME',
-            'amount' => $amount,
-            'currency' => strtolower($currency),
+        $supportData = array_merge([
+            'user_id'    => $user->id,
+            'type'       => 'ONE_TIME',
+            'amount'     => $amount,
+            'currency'   => strtolower($currency),
             'store_type' => $storeType,
-            'status' => $status,
-        ];
+            'status'     => $status,
+        ], $storeData);
 
-        $supportData = array_merge($supportData, $storeData);
+        $key = null;
+        if (!empty($storeData['purchase_token'])) {
+            $key = ['purchase_token' => $storeData['purchase_token']];
+        } elseif (!empty($storeData['original_transaction_id'])) {
+            $key = ['original_transaction_id' => $storeData['original_transaction_id']];
+        } elseif (!empty($storeData['stripe_payment_intent_id'])) {
+            $key = ['stripe_payment_intent_id' => $storeData['stripe_payment_intent_id']];
+        }
 
-        return VoluntarySupport::create($supportData);
+        return $key
+            ? VoluntarySupport::updateOrCreate($key, $supportData)
+            : VoluntarySupport::create($supportData);
     }
 
     /**
@@ -92,19 +111,37 @@ trait PaymentCoreTrait
      * @param string|null $paymentMethodId
      * @return \App\Models\Transaction
      */
-    public function logTransaction($user, $transactionId, $storeType, $paymentType, $amount, $currency, $paymentStatus, $description, $idempotencyKey = null, $paymentMethodId = null)
+    public function logTransaction($user, $transactionId, $storeType, $paymentType, $amount, $currency, $paymentStatus, $description, $idempotencyKey = null, $paymentMethodId = null, $purchaseResponse = null)
     {
-        return Transaction::create([
-            'user_id' => $user->id,
-            'transaction_id' => $transactionId,
-            'store_type' => $storeType,
-            'payment_type' => $paymentType,
+        $key = $idempotencyKey ?? (string) $transactionId;
+
+        $payload = [
+            'user_id'           => $user->id,
+            'transaction_id'    => $transactionId,
+            'store_type'        => $storeType,
+            'payment_type'      => $paymentType,
             'payment_method_id' => $paymentMethodId,
-            'amount' => $amount,
-            'currency' => strtolower($currency),
-            'payment_status' => $paymentStatus,
-            'idempotency_key' => $idempotencyKey ?? Str::uuid()->toString(),
-            'description' => $description,
-        ]);
+            'amount'            => $amount,
+            'currency'          => strtolower($currency),
+            'payment_status'    => $paymentStatus,
+            'description'       => $description,
+        ];
+
+        if ($purchaseResponse !== null) {
+            $payload['purchase_response'] = $purchaseResponse;
+        }
+
+        $tx = Transaction::firstOrCreate(
+            ['idempotency_key' => $key],
+            $payload
+        );
+
+        if ($purchaseResponse !== null && empty($tx->purchase_response)) {
+            try {
+                $tx->update(['purchase_response' => $purchaseResponse]);
+            } catch (\Throwable $e) {}
+        }
+
+        return $tx;
     }
 }

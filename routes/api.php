@@ -82,6 +82,13 @@ Route::get('/utilities/emojis', [PostEngagementController::class, 'getEmojis'])-
 Route::get('/badge/styles', [BadgeController::class, 'getStyles'])->name('badge.styles');
 Route::get('/badge/colors', [BadgeController::class, 'getColors'])->name('badge.colors');
 
+// In-App Purchase and Payment Webhooks (public callback endpoints from stores)
+Route::post('/webhooks/stripe', [\App\Http\Controllers\Api\StripeWebhookController::class, 'handle'])->name('webhook.stripe');
+Route::post('/webhooks/google-play', [\App\Http\Controllers\Api\GooglePlayWebhookController::class, 'handle'])->name('webhook.google-play');
+Route::post('/webhooks/google', [\App\Http\Controllers\Api\GooglePlayWebhookController::class, 'handle'])->name('webhook.google');
+Route::post('/webhooks/apple-storekit', [\App\Http\Controllers\Api\AppleAppStoreWebhookController::class, 'handle'])->name('webhook.apple-storekit');
+Route::post('/webhooks/apple', [\App\Http\Controllers\Api\AppleAppStoreWebhookController::class, 'handle'])->name('webhook.apple');
+
 Route::middleware(['auth:api', \App\Http\Middleware\UpdateUserLastActivity::class])->group(function () {
     Route::controller(UserController::class)->group(function () {
         Route::post('/logout', 'logout')->name('logout');
@@ -270,9 +277,11 @@ Route::middleware(['auth:api', \App\Http\Middleware\UpdateUserLastActivity::clas
         Route::get('my-current-subscription', 'myCurrentSubscription');
         Route::post('checkout', 'checkout');
         Route::post('advanced-search', 'advancedSearch');
+        Route::post('verify', [InAppPurchaseController::class, 'verify']);
     });
 
     Route::controller(InAppPurchaseController::class)->prefix('in-app-purchase')->group(function () {
+        Route::post('verify', 'verify');
         Route::post('verify-apple', 'verifyApplePurchase');
         Route::post('verify-google', 'verifyGooglePurchase');
     });

@@ -31,18 +31,24 @@ class DiscoveryFiltersTest extends TestCase
     public function test_premium_user_can_access_advanced_search_and_get_results()
     {
         $premiumUser = User::factory()->create();
-        DB::table('user_subscriptions')->insert([
+        $plan = \App\Models\Plan::create([
+            'name' => 'Premium',
+            'price' => 19.99,
+            'currency' => 'usd',
+            'billing_cycle' => 'MONTHLY',
+            'is_active' => true,
+        ]);
+
+        \App\Models\UserSubscription::create([
             'user_id' => $premiumUser->id,
-            'plan_id' => 1,
+            'plan_id' => $plan->id,
             'status' => 'ACTIVE',
             'starts_at' => now(),
             'expires_at' => now()->addMonth(),
-            'created_at' => now(),
-            'updated_at' => now(),
         ]);
 
         $targetUser = User::factory()->create(['user_type' => 3, 'is_active' => 1, 'is_blocked' => 0]);
-        Profile::factory()->create([
+        Profile::create([
             'user_id' => $targetUser->id,
             'sleep_rhythm' => 'early_bird',
         ]);

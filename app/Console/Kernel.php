@@ -14,6 +14,7 @@ class Kernel extends ConsoleKernel
     {
         $schedule->command('send-push:cron')->everyMinute();
         $schedule->command('notification-clear:cron')->daily();
+        $schedule->command('subscriptions:check-expirations')->hourly();
     }
 
     /**

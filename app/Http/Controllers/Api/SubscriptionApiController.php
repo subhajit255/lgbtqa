@@ -29,19 +29,107 @@ class SubscriptionApiController extends BaseController
      *     operationId="getPlans",
      *     tags={"Subscriptions"},
      *     summary="Get all active subscription plans",
+     *     description="Returns all active paid subscription plans formatted for the mobile frontend. The free plan is maintained internally and excluded from this response.",
      *     security={{"bearerAuth":{}}},
      *     @OA\Response(
      *         response=200,
-     *         description="Successful operation"
+     *         description="List of available subscription plans",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="status", type="boolean", example=true),
+     *             @OA\Property(
+     *                 property="data",
+     *                 type="array",
+     *                 @OA\Items(
+     *                     @OA\Property(property="id", type="string", example="essential_monthly"),
+     *                     @OA\Property(property="plan_id", type="integer", example=2),
+     *                     @OA\Property(property="isFree", type="boolean", example=false),
+     *                     @OA\Property(property="productId", type="string", example="pm_essential_monthly"),
+     *                     @OA\Property(property="title", type="string", example="PM Essential"),
+     *                     @OA\Property(property="subtitle", type="string", example="Billed monthly"),
+     *                     @OA\Property(property="billingCycle", type="string", example="monthly"),
+     *                     @OA\Property(property="badge", type="string", nullable=true, example="Most Popular"),
+     *                     @OA\Property(
+     *                         property="features",
+     *                         type="array",
+     *                         @OA\Items(type="string", example="Ad-free experience")
+     *                     ),
+     *                     @OA\Property(property="sortOrder", type="integer", example=2),
+     *                     @OA\Property(property="price", type="number", format="float", example=4.90),
+     *                     @OA\Property(property="currency", type="string", example="chf")
+     *                 )
+     *             )
+     *         )
      *     )
      * )
      */
     public function getPlans()
     {
-        $plans = Plan::where('is_active', 1)->get();
+        // Free plan is maintained internally and should not show in the plan response
+        $plans = Plan::where('is_active', 1)
+            ->where('price', '>', 0)
+            ->where('name', '!=', 'PM Free')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        $formattedPlans = $plans->map(function ($plan, $index) {
+            $productId = $plan->google_product_id ?? $plan->apple_product_id ?? $plan->stripe_product_id;
+
+            // Determine slug ID e.g. essential_monthly, plus_monthly, premium_monthly
+            $id = $productId ? str_replace('pm_', '', $productId) : 'plan_' . $plan->id;
+
+            // Determine title
+            $title = match ($productId) {
+                'pm_essential_monthly' => 'PM Essential',
+                'pm_plus_monthly'      => 'PM Plus',
+                'pm_premium_monthly'   => 'PM Premium',
+                default                => $plan->name,
+            };
+
+            // Determine badge
+            $badge = match ($productId) {
+                'pm_plus_monthly'    => 'Most Popular',
+                'pm_premium_monthly' => 'Best Value',
+                default              => null,
+            };
+
+            // Determine sortOrder (2, 3, 4)
+            $sortOrder = match ($productId) {
+                'pm_essential_monthly' => 2,
+                'pm_plus_monthly'      => 3,
+                'pm_premium_monthly'   => 4,
+                default                => $index + 2,
+            };
+
+            // Parse features ensuring it is always a clean array of strings
+            $features = $plan->features;
+            if (is_string($features)) {
+                $decoded = json_decode($features, true);
+                $features = is_array($decoded) ? $decoded : [$features];
+            } elseif (!is_array($features)) {
+                $features = [];
+            }
+
+            return [
+                'id'           => $id,
+                'plan_id'      => $plan->id,
+                'isFree'       => false,
+                'productId'    => $productId,
+                'title'        => $title,
+                'subtitle'     => 'Billed ' . strtolower($plan->billing_cycle ?? 'monthly'),
+                'billingCycle' => strtolower($plan->billing_cycle ?? 'monthly'),
+                'badge'        => $badge,
+                'features'     => array_values($features),
+                'sortOrder'    => $sortOrder,
+                'price'        => (float) $plan->price,
+                'currency'     => strtolower($plan->currency ?? 'chf'),
+            ];
+        })->sortBy('sortOrder')->values();
+
         return response()->json([
-            'status' => true,
-            'data' => $plans
+            'success' => true,
+            'status'  => true,
+            'data'    => $formattedPlans,
         ]);
     }
 
