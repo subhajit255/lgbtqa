@@ -674,4 +674,86 @@ class InAppPurchaseTest extends TestCase
         $this->assertEquals('ACTIVE', $sub->status);
         $this->assertEquals('google', $sub->store_type);
     }
+
+    public function test_verify_with_only_platform_plan_id_plan_uuid_and_response_payload(): void
+    {
+        $user = User::factory()->create();
+
+        $plan = Plan::create([
+            'id' => 2,
+            'uuid' => 'd2318a4f-4fef-4c48-9827-063212a4eede',
+            'name' => 'PM Supporter',
+            'price' => 4.90,
+            'currency' => 'CHF',
+            'billing_cycle' => 'MONTHLY',
+            'google_product_id' => 'pm_essential_monthly',
+            'is_active' => true,
+        ]);
+
+        $receipt = [
+            'id' => 'GPA.3319-3341-7819-05086',
+            'productId' => 'pm_essential_monthly',
+            'transactionDate' => 1795717682098,
+            'purchaseToken' => 'kokpiaebccpcfhjjdcmncidf.AO-J1Oymx8AidfHe5noSl6fz93nu1TyhdmIcS-0xIriUVkD66Y1rSWAnFDI9P8Mb7TtPV2dBQ0l00ZDK-X7-0uaRyxnAITSGAA',
+            'platform' => 'android',
+            'store' => 'google',
+            'quantity' => 1,
+            'purchaseState' => 'purchased',
+            'isAutoRenewing' => true,
+            'transactionId' => 'GPA.3319-3341-7819-05086',
+            'autoRenewingAndroid' => true,
+            'dataAndroid' => '{"orderId":"GPA.3319-3341-7819-05086","packageName":"com.lgbtqia","productId":"pm_essential_monthly"}',
+            'signatureAndroid' => 'UHnAqcWFDfG90Bmo...',
+            'isAcknowledgedAndroid' => false,
+            'packageNameAndroid' => 'com.lgbtqia',
+            'obfuscatedAccountIdAndroid' => (string) $user->id,
+            'obfuscatedProfileIdAndroid' => '',
+            'developerPayloadAndroid' => '',
+            'isSuspendedAndroid' => false,
+        ];
+
+        $mockGoogle = Mockery::mock(GoogleIAPService::class);
+        $mockGoogle->shouldReceive('getSubscription')->andReturn([
+            'product_id' => 'pm_essential_monthly',
+            'state' => 'SUBSCRIPTION_STATE_ACTIVE',
+            'starts_at' => now(),
+            'expires_at' => now()->addMonth(),
+            'auto_renew' => true,
+            'order_id' => 'GPA.3319-3341-7819-05086',
+            'acknowledged' => true,
+        ]);
+        $mockGoogle->shouldReceive('acknowledgeSubscription')->andReturnNull();
+        $this->app->instance(GoogleIAPService::class, $mockGoogle);
+
+        Passport::actingAs($user);
+
+        // Sending strictly only platform, plan_id, plan_uuid, and response
+        $response = $this->postJson('/api/in-app-purchase/verify', [
+            'platform' => 'android',
+            'plan_id' => 2,
+            'plan_uuid' => 'd2318a4f-4fef-4c48-9827-063212a4eede',
+            'response' => $receipt,
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('status', true);
+        $response->assertJsonPath('message', 'Google purchase verified successfully');
+
+        // Verify user_subscriptions has plan_id = 2
+        $sub = UserSubscription::where('user_id', $user->id)->first();
+        $this->assertNotNull($sub);
+        $this->assertEquals(2, $sub->plan_id);
+        $this->assertEquals('ACTIVE', $sub->status);
+        $this->assertEquals('google', $sub->store_type);
+        $this->assertEquals($receipt['purchaseToken'], $sub->purchase_token);
+
+        // Verify transaction has payment_response and purchase_response
+        $tx = Transaction::where('user_id', $user->id)->first();
+        $this->assertNotNull($tx);
+        $this->assertEquals('completed', $tx->payment_status);
+        $this->assertNotNull($tx->payment_response);
+        $this->assertNotNull($tx->purchase_response);
+        $this->assertEquals('GPA.3319-3341-7819-05086', $tx->payment_response['id']);
+        $this->assertEquals('pm_essential_monthly', $tx->payment_response['productId']);
+    }
 }

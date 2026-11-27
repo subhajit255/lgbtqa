@@ -24,48 +24,54 @@ class InAppPurchaseController extends BaseController
      *     path="/api/in-app-purchase/verify",
      *     operationId="verifyInAppPurchase",
      *     summary="Unified In-App Purchase Verification (Android & iOS)",
-     *     description="Unified verification endpoint for in-app purchases. Selects platform strictly via the 'platform' key ('android' or 'ios'), verifies the receipt and plan_id, cancels any existing active plan, activates the new plan in user_subscriptions, and records the full receipt payload in transactions.payment_response and purchase_response.",
+     *     description="Verifies an in-app purchase using platform, plan_id or plan_uuid, and the payment response object. Activates the subscription in user_subscriptions and stores the full response payload into the transactions table.",
      *     tags={"Subscriptions"},
      *     security={{"bearerAuth":{}}},
      *     @OA\RequestBody(
      *         required=true,
-     *         description="Full in-app purchase payload from mobile device (Google Play or Apple App Store)",
+     *         description="In-app purchase payload with platform, plan identifier, and payment response",
      *         @OA\JsonContent(
-     *             required={"platform"},
+     *             required={"platform", "response"},
      *             @OA\Property(property="platform", type="string", enum={"android", "ios"}, example="android", description="Platform selection (Required: 'android' or 'ios')"),
      *             @OA\Property(property="plan_id", type="integer", example=2, description="Target subscription plan ID from GET /api/subscription/plans"),
-     *             @OA\Property(property="plan_uuid", type="string", example="d2318a4f-4fef-4c48-9827-063212a4eede", description="Plan UUID alias"),
-     *             @OA\Property(property="response", type="object", description="Payment response object from Google Play Billing or Apple StoreKit"),
-     *             @OA\Property(property="productId", type="string", example="pm_essential_monthly", description="In-app product ID (e.g. pm_essential_monthly, pm_plus_monthly, pm_premium_monthly)"),
-     *             @OA\Property(property="purchaseToken", type="string", example="kokpiaebccpcfhjjdcmncidf.AO-J1Oymx8AidfHe5noSl6fz93nu1TyhdmIcS-0xIriUVkD66Y1rSWAnFDI9P8Mb7TtPV2dBQ0l00ZDK-X7-0uaRyxnAITSGAA", description="Google Play purchase token (Android)"),
-     *             @OA\Property(property="transactionId", type="string", example="GPA.3319-3341-7819-05086", description="Google order ID or Apple transaction ID"),
-     *             @OA\Property(property="id", type="string", example="GPA.3319-3341-7819-05086", description="Alias for transactionId"),
-     *             @OA\Property(property="transactionDate", type="integer", example=1795717682098, description="Transaction timestamp in milliseconds"),
-     *             @OA\Property(property="purchaseState", type="string", example="purchased", description="Purchase state string from frontend"),
-     *             @OA\Property(property="quantity", type="integer", example=1, description="Quantity purchased"),
-     *             @OA\Property(property="isAutoRenewing", type="boolean", example=true, description="Whether subscription is auto-renewing"),
-     *             @OA\Property(property="autoRenewingAndroid", type="boolean", example=true, description="Android auto-renew flag"),
-     *             @OA\Property(property="isAcknowledgedAndroid", type="boolean", example=false, description="Whether purchase is already acknowledged on Android"),
-     *             @OA\Property(property="dataAndroid", type="string", example="{ 'orderId': 'GPA.3319-3341-7819-05086', 'packageName': 'com.lgbtqia', 'productId': 'pm_essential_monthly' }", description="Raw JSON receipt string from Google Play billing"),
-     *             @OA\Property(property="signatureAndroid", type="string", example="UHnAqcWFDfG90Bmo...", description="Cryptographic signature from Google Play"),
-     *             @OA\Property(property="packageNameAndroid", type="string", example="com.lgbtqia", description="Android package name"),
-     *             @OA\Property(property="obfuscatedAccountIdAndroid", type="string", example="13", description="Obfuscated user account ID"),
-     *             @OA\Property(property="is_support", type="boolean", example=false, description="Set to true if this is a one-time voluntary support or consumable add-on")
+     *             @OA\Property(property="plan_uuid", type="string", example="d2318a4f-4fef-4c48-9827-063212a4eede", description="Target subscription plan UUID"),
+     *             @OA\Property(
+     *                 property="response",
+     *                 type="object",
+     *                 description="Full payment receipt object returned by Google Play Billing or Apple StoreKit",
+     *                 example={
+     *                     "id": "GPA.3319-3341-7819-05086",
+     *                     "productId": "pm_essential_monthly",
+     *                     "transactionDate": 1795717682098,
+     *                     "purchaseToken": "kokpiaebccpcfhjjdcmncidf.AO-J1Oymx8AidfHe5noSl6fz93nu1TyhdmIcS-0xIriUVkD66Y1rSWAnFDI9P8Mb7TtPV2dBQ0l00ZDK-X7-0uaRyxnAITSGAA",
+     *                     "platform": "android",
+     *                     "store": "google",
+     *                     "quantity": 1,
+     *                     "purchaseState": "purchased",
+     *                     "isAutoRenewing": true,
+     *                     "transactionId": "GPA.3319-3341-7819-05086",
+     *                     "autoRenewingAndroid": true,
+     *                     "dataAndroid": "{ 'orderId': 'GPA.3319-3341-7819-05086', 'packageName': 'com.lgbtqia', 'productId': 'pm_essential_monthly' }",
+     *                     "signatureAndroid": "UHnAqcWFDfG90Bmo...",
+     *                     "isAcknowledgedAndroid": false,
+     *                     "packageNameAndroid": "com.lgbtqia",
+     *                     "obfuscatedAccountIdAndroid": "13"
+     *                 }
+     *             )
      *         )
      *     ),
      *     @OA\Response(
      *         response=200,
-     *         description="Successful verification",
+     *         description="Subscription verified and activated successfully",
      *         @OA\JsonContent(
      *             @OA\Property(property="status", type="boolean", example=true),
      *             @OA\Property(property="message", type="string", example="Google purchase verified successfully"),
-     *             @OA\Property(property="record", type="object", description="Active user subscription or support record with plan_id"),
-     *             @OA\Property(property="subscription", type="object", description="Alias for record")
+     *             @OA\Property(property="record", type="object", description="Active user subscription record with plan_id")
      *         )
      *     ),
      *     @OA\Response(
      *         response=400,
-     *         description="Bad request (invalid product, revoked receipt, or incomplete purchase)"
+     *         description="Bad request (invalid product or receipt)"
      *     ),
      *     @OA\Response(
      *         response=403,
@@ -110,39 +116,7 @@ class InAppPurchaseController extends BaseController
     }
 
     /**
-     * @OA\Post(
-     *     path="/api/in-app-purchase/verify-apple",
-     *     operationId="verifyApplePurchase",
-     *     summary="Verify Apple StoreKit 2 Purchase",
-     *     description="Verifies an Apple StoreKit 2 purchase, activates the subscription or support option, and logs the transaction with the full receipt payload.",
-     *     tags={"Subscriptions"},
-     *     security={{"bearerAuth":{}}},
-     *     @OA\RequestBody(
-     *         required=true,
-     *         @OA\JsonContent(
-     *             required={"transaction_id"},
-     *             @OA\Property(property="transactionId", type="string", example="1000000000000000", description="Apple transaction ID"),
-     *             @OA\Property(property="transaction_id", type="string", example="1000000000000000", description="Snake_case alias for transactionId"),
-     *             @OA\Property(property="id", type="string", example="1000000000000000", description="Alias for transactionId"),
-     *             @OA\Property(property="productId", type="string", example="pm_premium_monthly", description="Apple product identifier"),
-     *             @OA\Property(property="product_id", type="string", example="pm_premium_monthly", description="Snake_case alias for productId"),
-     *             @OA\Property(property="transactionDate", type="integer", example=1795690464138, description="Timestamp in milliseconds"),
-     *             @OA\Property(property="is_support", type="boolean", example=false, description="Whether this is a one-time support add-on")
-     *         )
-     *     ),
-     *     @OA\Response(
-     *         response=200,
-     *         description="Successful verification",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="status", type="boolean", example=true),
-     *             @OA\Property(property="message", type="string", example="Apple purchase verified successfully"),
-     *             @OA\Property(property="record", type="object")
-     *         )
-     *     ),
-     *     @OA\Response(response=400, description="Revoked, expired or invalid product"),
-     *     @OA\Response(response=403, description="Purchase linked to another account"),
-     *     @OA\Response(response=422, description="Missing transaction ID")
-     * )
+     * Internal handler to verify Apple StoreKit 2 purchases.
      */
     public function verifyApplePurchase(Request $request, AppleIAPService $apple)
     {
@@ -193,8 +167,17 @@ class InAppPurchaseController extends BaseController
         $originalTxId = $appleData['original_transaction_id'] ?? $transactionId;
 
         $storedResponse = is_array($rawResponse) ? $rawResponse : $request->all();
+        if (!isset($storedResponse['platform']) && $request->filled('platform')) {
+            $storedResponse['platform'] = $request->input('platform');
+        }
+        if (!isset($storedResponse['plan_id']) && $request->filled('plan_id')) {
+            $storedResponse['plan_id'] = $request->input('plan_id');
+        }
+        if (!isset($storedResponse['plan_uuid']) && $request->filled('plan_uuid')) {
+            $storedResponse['plan_uuid'] = $request->input('plan_uuid');
+        }
         if (isset($storedResponse['id']) && !isset($storedResponse['response'])) {
-            $storedResponse = array_merge(['response' => $storedResponse], $storedResponse);
+            $storedResponse = array_merge(['response' => is_array($rawResponse) ? $rawResponse : $storedResponse], $storedResponse);
         }
 
         if ($request->boolean('is_support')) {
@@ -253,8 +236,12 @@ class InAppPurchaseController extends BaseController
         $plan = null;
         $explicitPlanId = $request->input('plan_id') 
             ?? $request->input('planId') 
+            ?? $request->input('plan_uuid')
+            ?? $request->input('planUuid')
             ?? ($rawResponse['plan_id'] ?? null)
-            ?? ($rawResponse['planId'] ?? null);
+            ?? ($rawResponse['planId'] ?? null)
+            ?? ($rawResponse['plan_uuid'] ?? null)
+            ?? ($rawResponse['planUuid'] ?? null);
 
         if (!empty($explicitPlanId)) {
             if (is_numeric($explicitPlanId)) {
@@ -357,49 +344,7 @@ class InAppPurchaseController extends BaseController
     }
 
     /**
-     * @OA\Post(
-     *     path="/api/in-app-purchase/verify-google",
-     *     operationId="verifyGooglePurchase",
-     *     summary="Verify Google Play Billing Purchase",
-     *     description="Verifies a Google Play subscription or consumable add-on purchase with Google Play Developer API, activates the plan, and stores full transaction details including purchase_response.",
-     *     tags={"Subscriptions"},
-     *     security={{"bearerAuth":{}}},
-     *     @OA\RequestBody(
-     *         required=true,
-     *         description="Google Play purchase receipt payload",
-     *         @OA\JsonContent(
-     *             required={"purchaseToken"},
-     *             @OA\Property(property="purchaseToken", type="string", example="anolfjkgfjomdciokdehmhgk.AO-J1OwHJDRAsflMYZHpMc6bC50fTgVsjK46nBtesqxir4_g29isNcs10sFk8QLBHAs5j6mjyxAt4UrAH7mM4DRHSNOYg6V-QQ", description="Google Play purchase token"),
-     *             @OA\Property(property="purchase_token", type="string", example="anolfjkgfjomdciokdehmhgk...", description="Snake_case alias for purchaseToken"),
-     *             @OA\Property(property="productId", type="string", example="pm_premium_monthly", description="Google Play in-app product ID"),
-     *             @OA\Property(property="product_id", type="string", example="pm_premium_monthly", description="Snake_case alias for productId"),
-     *             @OA\Property(property="transactionId", type="string", example="GPA.3366-8105-2527-76641", description="Google Play order ID"),
-     *             @OA\Property(property="id", type="string", example="GPA.3366-8105-2527-76641", description="Alias for transactionId"),
-     *             @OA\Property(property="transactionDate", type="integer", example=1795690464138, description="Purchase timestamp in milliseconds"),
-     *             @OA\Property(property="isAutoRenewing", type="boolean", example=true),
-     *             @OA\Property(property="autoRenewingAndroid", type="boolean", example=true),
-     *             @OA\Property(property="isAcknowledgedAndroid", type="boolean", example=false),
-     *             @OA\Property(property="dataAndroid", type="string", example="{ 'orderId': 'GPA.3366-8105-2527-76641', 'packageName': 'com.lgbtqia', 'productId': 'pm_premium_monthly' }"),
-     *             @OA\Property(property="signatureAndroid", type="string", example="M3grORETv3ISdl..."),
-     *             @OA\Property(property="packageNameAndroid", type="string", example="com.lgbtqia"),
-     *             @OA\Property(property="obfuscatedAccountIdAndroid", type="string", example="13"),
-     *             @OA\Property(property="is_support", type="boolean", example=false, description="Whether this is a one-time support add-on")
-     *         )
-     *     ),
-     *     @OA\Response(
-     *         response=200,
-     *         description="Successful verification",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="status", type="boolean", example=true),
-     *             @OA\Property(property="message", type="string", example="Google purchase verified successfully"),
-     *             @OA\Property(property="record", type="object"),
-     *             @OA\Property(property="subscription", type="object")
-     *         )
-     *     ),
-     *     @OA\Response(response=400, description="Invalid purchase token, state, or product"),
-     *     @OA\Response(response=403, description="Purchase token already claimed by another user"),
-     *     @OA\Response(response=422, description="Missing purchase token")
-     * )
+     * Internal handler to verify Google Play Billing purchases.
      */
     public function verifyGooglePurchase(Request $request, GoogleIAPService $google)
     {
@@ -440,8 +385,17 @@ class InAppPurchaseController extends BaseController
         $user = auth()->user();
 
         $storedResponse = is_array($rawResponse) ? $rawResponse : $request->all();
+        if (!isset($storedResponse['platform']) && $request->filled('platform')) {
+            $storedResponse['platform'] = $request->input('platform');
+        }
+        if (!isset($storedResponse['plan_id']) && $request->filled('plan_id')) {
+            $storedResponse['plan_id'] = $request->input('plan_id');
+        }
+        if (!isset($storedResponse['plan_uuid']) && $request->filled('plan_uuid')) {
+            $storedResponse['plan_uuid'] = $request->input('plan_uuid');
+        }
         if (isset($storedResponse['id']) && !isset($storedResponse['response'])) {
-            $storedResponse = array_merge(['response' => $storedResponse], $storedResponse);
+            $storedResponse = array_merge(['response' => is_array($rawResponse) ? $rawResponse : $storedResponse], $storedResponse);
         }
 
         if ($request->boolean('is_support')) {
@@ -555,8 +509,12 @@ class InAppPurchaseController extends BaseController
         $plan = null;
         $explicitPlanId = $request->input('plan_id') 
             ?? $request->input('planId') 
+            ?? $request->input('plan_uuid')
+            ?? $request->input('planUuid')
             ?? ($rawResponse['plan_id'] ?? null)
-            ?? ($rawResponse['planId'] ?? null);
+            ?? ($rawResponse['planId'] ?? null)
+            ?? ($rawResponse['plan_uuid'] ?? null)
+            ?? ($rawResponse['planUuid'] ?? null);
 
         if (!empty($explicitPlanId)) {
             if (is_numeric($explicitPlanId)) {

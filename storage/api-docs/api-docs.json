@@ -4986,16 +4986,17 @@
                     "Subscriptions"
                 ],
                 "summary": "Unified In-App Purchase Verification (Android & iOS)",
-                "description": "Unified verification endpoint for in-app purchases. Selects platform strictly via the 'platform' key ('android' or 'ios'), verifies the receipt and plan_id, cancels any existing active plan, activates the new plan in user_subscriptions, and records the full receipt payload in transactions.payment_response and purchase_response.",
+                "description": "Verifies an in-app purchase using platform, plan_id or plan_uuid, and the payment response object. Activates the subscription in user_subscriptions and stores the full response payload into the transactions table.",
                 "operationId": "verifyInAppPurchase",
                 "requestBody": {
-                    "description": "Full in-app purchase payload from mobile device (Google Play or Apple App Store)",
+                    "description": "In-app purchase payload with platform, plan identifier, and payment response",
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
                                 "required": [
-                                    "platform"
+                                    "platform",
+                                    "response"
                                 ],
                                 "properties": {
                                     "platform": {
@@ -5013,88 +5014,31 @@
                                         "example": 2
                                     },
                                     "plan_uuid": {
-                                        "description": "Plan UUID alias",
+                                        "description": "Target subscription plan UUID",
                                         "type": "string",
                                         "example": "d2318a4f-4fef-4c48-9827-063212a4eede"
                                     },
                                     "response": {
-                                        "description": "Payment response object from Google Play Billing or Apple StoreKit",
-                                        "type": "object"
-                                    },
-                                    "productId": {
-                                        "description": "In-app product ID (e.g. pm_essential_monthly, pm_plus_monthly, pm_premium_monthly)",
-                                        "type": "string",
-                                        "example": "pm_essential_monthly"
-                                    },
-                                    "purchaseToken": {
-                                        "description": "Google Play purchase token (Android)",
-                                        "type": "string",
-                                        "example": "kokpiaebccpcfhjjdcmncidf.AO-J1Oymx8AidfHe5noSl6fz93nu1TyhdmIcS-0xIriUVkD66Y1rSWAnFDI9P8Mb7TtPV2dBQ0l00ZDK-X7-0uaRyxnAITSGAA"
-                                    },
-                                    "transactionId": {
-                                        "description": "Google order ID or Apple transaction ID",
-                                        "type": "string",
-                                        "example": "GPA.3319-3341-7819-05086"
-                                    },
-                                    "id": {
-                                        "description": "Alias for transactionId",
-                                        "type": "string",
-                                        "example": "GPA.3319-3341-7819-05086"
-                                    },
-                                    "transactionDate": {
-                                        "description": "Transaction timestamp in milliseconds",
-                                        "type": "integer",
-                                        "example": 1795717682098
-                                    },
-                                    "purchaseState": {
-                                        "description": "Purchase state string from frontend",
-                                        "type": "string",
-                                        "example": "purchased"
-                                    },
-                                    "quantity": {
-                                        "description": "Quantity purchased",
-                                        "type": "integer",
-                                        "example": 1
-                                    },
-                                    "isAutoRenewing": {
-                                        "description": "Whether subscription is auto-renewing",
-                                        "type": "boolean",
-                                        "example": true
-                                    },
-                                    "autoRenewingAndroid": {
-                                        "description": "Android auto-renew flag",
-                                        "type": "boolean",
-                                        "example": true
-                                    },
-                                    "isAcknowledgedAndroid": {
-                                        "description": "Whether purchase is already acknowledged on Android",
-                                        "type": "boolean",
-                                        "example": false
-                                    },
-                                    "dataAndroid": {
-                                        "description": "Raw JSON receipt string from Google Play billing",
-                                        "type": "string",
-                                        "example": "{ 'orderId': 'GPA.3319-3341-7819-05086', 'packageName': 'com.lgbtqia', 'productId': 'pm_essential_monthly' }"
-                                    },
-                                    "signatureAndroid": {
-                                        "description": "Cryptographic signature from Google Play",
-                                        "type": "string",
-                                        "example": "UHnAqcWFDfG90Bmo..."
-                                    },
-                                    "packageNameAndroid": {
-                                        "description": "Android package name",
-                                        "type": "string",
-                                        "example": "com.lgbtqia"
-                                    },
-                                    "obfuscatedAccountIdAndroid": {
-                                        "description": "Obfuscated user account ID",
-                                        "type": "string",
-                                        "example": "13"
-                                    },
-                                    "is_support": {
-                                        "description": "Set to true if this is a one-time voluntary support or consumable add-on",
-                                        "type": "boolean",
-                                        "example": false
+                                        "description": "Full payment receipt object returned by Google Play Billing or Apple StoreKit",
+                                        "type": "object",
+                                        "example": {
+                                            "id": "GPA.3319-3341-7819-05086",
+                                            "productId": "pm_essential_monthly",
+                                            "transactionDate": 1795717682098,
+                                            "purchaseToken": "kokpiaebccpcfhjjdcmncidf.AO-J1Oymx8AidfHe5noSl6fz93nu1TyhdmIcS-0xIriUVkD66Y1rSWAnFDI9P8Mb7TtPV2dBQ0l00ZDK-X7-0uaRyxnAITSGAA",
+                                            "platform": "android",
+                                            "store": "google",
+                                            "quantity": 1,
+                                            "purchaseState": "purchased",
+                                            "isAutoRenewing": true,
+                                            "transactionId": "GPA.3319-3341-7819-05086",
+                                            "autoRenewingAndroid": true,
+                                            "dataAndroid": "{ 'orderId': 'GPA.3319-3341-7819-05086', 'packageName': 'com.lgbtqia', 'productId': 'pm_essential_monthly' }",
+                                            "signatureAndroid": "UHnAqcWFDfG90Bmo...",
+                                            "isAcknowledgedAndroid": false,
+                                            "packageNameAndroid": "com.lgbtqia",
+                                            "obfuscatedAccountIdAndroid": "13"
+                                        }
                                     }
                                 },
                                 "type": "object"
@@ -5104,7 +5048,7 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Successful verification",
+                        "description": "Subscription verified and activated successfully",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -5118,11 +5062,7 @@
                                             "example": "Google purchase verified successfully"
                                         },
                                         "record": {
-                                            "description": "Active user subscription or support record with plan_id",
-                                            "type": "object"
-                                        },
-                                        "subscription": {
-                                            "description": "Alias for record",
+                                            "description": "Active user subscription record with plan_id",
                                             "type": "object"
                                         }
                                     },
@@ -5132,248 +5072,13 @@
                         }
                     },
                     "400": {
-                        "description": "Bad request (invalid product, revoked receipt, or incomplete purchase)"
+                        "description": "Bad request (invalid product or receipt)"
                     },
                     "403": {
                         "description": "Forbidden (purchase token already claimed by another user)"
                     },
                     "422": {
                         "description": "Unprocessable Entity (missing platform, missing purchase token, or invalid plan)"
-                    }
-                },
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ]
-            }
-        },
-        "/api/in-app-purchase/verify-apple": {
-            "post": {
-                "tags": [
-                    "Subscriptions"
-                ],
-                "summary": "Verify Apple StoreKit 2 Purchase",
-                "description": "Verifies an Apple StoreKit 2 purchase, activates the subscription or support option, and logs the transaction with the full receipt payload.",
-                "operationId": "verifyApplePurchase",
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "required": [
-                                    "transaction_id"
-                                ],
-                                "properties": {
-                                    "transactionId": {
-                                        "description": "Apple transaction ID",
-                                        "type": "string",
-                                        "example": "1000000000000000"
-                                    },
-                                    "transaction_id": {
-                                        "description": "Snake_case alias for transactionId",
-                                        "type": "string",
-                                        "example": "1000000000000000"
-                                    },
-                                    "id": {
-                                        "description": "Alias for transactionId",
-                                        "type": "string",
-                                        "example": "1000000000000000"
-                                    },
-                                    "productId": {
-                                        "description": "Apple product identifier",
-                                        "type": "string",
-                                        "example": "pm_premium_monthly"
-                                    },
-                                    "product_id": {
-                                        "description": "Snake_case alias for productId",
-                                        "type": "string",
-                                        "example": "pm_premium_monthly"
-                                    },
-                                    "transactionDate": {
-                                        "description": "Timestamp in milliseconds",
-                                        "type": "integer",
-                                        "example": 1795690464138
-                                    },
-                                    "is_support": {
-                                        "description": "Whether this is a one-time support add-on",
-                                        "type": "boolean",
-                                        "example": false
-                                    }
-                                },
-                                "type": "object"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Successful verification",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "status": {
-                                            "type": "boolean",
-                                            "example": true
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Apple purchase verified successfully"
-                                        },
-                                        "record": {
-                                            "type": "object"
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Revoked, expired or invalid product"
-                    },
-                    "403": {
-                        "description": "Purchase linked to another account"
-                    },
-                    "422": {
-                        "description": "Missing transaction ID"
-                    }
-                },
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ]
-            }
-        },
-        "/api/in-app-purchase/verify-google": {
-            "post": {
-                "tags": [
-                    "Subscriptions"
-                ],
-                "summary": "Verify Google Play Billing Purchase",
-                "description": "Verifies a Google Play subscription or consumable add-on purchase with Google Play Developer API, activates the plan, and stores full transaction details including purchase_response.",
-                "operationId": "verifyGooglePurchase",
-                "requestBody": {
-                    "description": "Google Play purchase receipt payload",
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "required": [
-                                    "purchaseToken"
-                                ],
-                                "properties": {
-                                    "purchaseToken": {
-                                        "description": "Google Play purchase token",
-                                        "type": "string",
-                                        "example": "anolfjkgfjomdciokdehmhgk.AO-J1OwHJDRAsflMYZHpMc6bC50fTgVsjK46nBtesqxir4_g29isNcs10sFk8QLBHAs5j6mjyxAt4UrAH7mM4DRHSNOYg6V-QQ"
-                                    },
-                                    "purchase_token": {
-                                        "description": "Snake_case alias for purchaseToken",
-                                        "type": "string",
-                                        "example": "anolfjkgfjomdciokdehmhgk..."
-                                    },
-                                    "productId": {
-                                        "description": "Google Play in-app product ID",
-                                        "type": "string",
-                                        "example": "pm_premium_monthly"
-                                    },
-                                    "product_id": {
-                                        "description": "Snake_case alias for productId",
-                                        "type": "string",
-                                        "example": "pm_premium_monthly"
-                                    },
-                                    "transactionId": {
-                                        "description": "Google Play order ID",
-                                        "type": "string",
-                                        "example": "GPA.3366-8105-2527-76641"
-                                    },
-                                    "id": {
-                                        "description": "Alias for transactionId",
-                                        "type": "string",
-                                        "example": "GPA.3366-8105-2527-76641"
-                                    },
-                                    "transactionDate": {
-                                        "description": "Purchase timestamp in milliseconds",
-                                        "type": "integer",
-                                        "example": 1795690464138
-                                    },
-                                    "isAutoRenewing": {
-                                        "type": "boolean",
-                                        "example": true
-                                    },
-                                    "autoRenewingAndroid": {
-                                        "type": "boolean",
-                                        "example": true
-                                    },
-                                    "isAcknowledgedAndroid": {
-                                        "type": "boolean",
-                                        "example": false
-                                    },
-                                    "dataAndroid": {
-                                        "type": "string",
-                                        "example": "{ 'orderId': 'GPA.3366-8105-2527-76641', 'packageName': 'com.lgbtqia', 'productId': 'pm_premium_monthly' }"
-                                    },
-                                    "signatureAndroid": {
-                                        "type": "string",
-                                        "example": "M3grORETv3ISdl..."
-                                    },
-                                    "packageNameAndroid": {
-                                        "type": "string",
-                                        "example": "com.lgbtqia"
-                                    },
-                                    "obfuscatedAccountIdAndroid": {
-                                        "type": "string",
-                                        "example": "13"
-                                    },
-                                    "is_support": {
-                                        "description": "Whether this is a one-time support add-on",
-                                        "type": "boolean",
-                                        "example": false
-                                    }
-                                },
-                                "type": "object"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Successful verification",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "properties": {
-                                        "status": {
-                                            "type": "boolean",
-                                            "example": true
-                                        },
-                                        "message": {
-                                            "type": "string",
-                                            "example": "Google purchase verified successfully"
-                                        },
-                                        "record": {
-                                            "type": "object"
-                                        },
-                                        "subscription": {
-                                            "type": "object"
-                                        }
-                                    },
-                                    "type": "object"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid purchase token, state, or product"
-                    },
-                    "403": {
-                        "description": "Purchase token already claimed by another user"
-                    },
-                    "422": {
-                        "description": "Missing purchase token"
                     }
                 },
                 "security": [
@@ -7779,6 +7484,11 @@
                                             "type": "array",
                                             "items": {
                                                 "properties": {
+                                                    "id": {
+                                                        "description": "Plan slug identifier",
+                                                        "type": "string",
+                                                        "example": "essential_monthly"
+                                                    },
                                                     "plan_id": {
                                                         "description": "Plan numeric ID to pass to verify API",
                                                         "type": "integer",
@@ -7820,6 +7530,10 @@
                                                             "type": "string",
                                                             "example": "Ad-free experience"
                                                         }
+                                                    },
+                                                    "sortOrder": {
+                                                        "type": "integer",
+                                                        "example": 2
                                                     },
                                                     "price": {
                                                         "type": "number",
