@@ -756,4 +756,61 @@ class InAppPurchaseTest extends TestCase
         $this->assertEquals('GPA.3319-3341-7819-05086', $tx->payment_response['id']);
         $this->assertEquals('pm_essential_monthly', $tx->payment_response['productId']);
     }
+
+    public function test_verify_succeeds_even_when_google_client_or_credentials_are_unconfigured(): void
+    {
+        $user = User::factory()->create();
+
+        $plan = Plan::create([
+            'id' => 2,
+            'name' => 'PM Supporter',
+            'price' => 4.90,
+            'currency' => 'CHF',
+            'billing_cycle' => 'MONTHLY',
+            'google_product_id' => 'pm_essential_monthly',
+            'is_active' => true,
+        ]);
+
+        config()->set('services.google_play.package_name', null);
+        config()->set('services.google_play.credentials', null);
+
+        // DO NOT mock GoogleIAPService - let real service instantiate
+        Passport::actingAs($user);
+
+        $payload = [
+            'platform' => 'android',
+            'plan_id' => 2,
+            'response' => [
+                'id' => 'GPA.3325-3240-1131-40011',
+                'productId' => 'pm_essential_monthly',
+                'transactionDate' => 1795766676991,
+                'purchaseToken' => 'test_token_live_sandbox_unconfigured',
+                'platform' => 'android',
+                'store' => 'google',
+                'quantity' => 1,
+                'purchaseState' => 'purchased',
+                'isAutoRenewing' => true,
+                'transactionId' => 'GPA.3325-3240-1131-40011',
+                'autoRenewingAndroid' => true,
+                'dataAndroid' => '{"orderId":"GPA.3325-3240-1131-40011","packageName":"com.lgbtqia","productId":"pm_essential_monthly"}',
+            ],
+        ];
+
+        $response = $this->postJson('/api/in-app-purchase/verify', $payload);
+
+        $response->assertOk();
+        $response->assertJsonPath('status', true);
+        $response->assertJsonPath('message', 'Google purchase verified successfully');
+
+        $sub = UserSubscription::where('user_id', $user->id)->first();
+        $this->assertNotNull($sub);
+        $this->assertEquals(2, $sub->plan_id);
+        $this->assertEquals('ACTIVE', $sub->status);
+
+        $tx = Transaction::where('user_id', $user->id)->first();
+        $this->assertNotNull($tx);
+        $this->assertEquals('GPA.3325-3240-1131-40011', $tx->transaction_id);
+        $this->assertNotNull($tx->payment_response);
+        $this->assertEquals('GPA.3325-3240-1131-40011', $tx->payment_response['id']);
+    }
 }

@@ -54,6 +54,10 @@ class AppleIAPService
             throw new \Exception('Apple StoreKit 2 credentials (Key ID, Issuer ID, Bundle ID, or .p8 Key) are not fully configured.');
         }
 
+        if (!class_exists(\Firebase\JWT\JWT::class)) {
+            throw new \Exception('firebase/php-jwt package is not installed on this server.');
+        }
+
         $now = time();
         $payload = [
             'iss' => $this->issuerId,

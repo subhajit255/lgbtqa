@@ -83,7 +83,7 @@ class InAppPurchaseController extends BaseController
      *     )
      * )
      */
-    public function verify(Request $request, GoogleIAPService $google, AppleIAPService $apple)
+    public function verify(Request $request)
     {
         // 1. Unpack response if passed inside 'response' key (as array or JSON string)
         $rawResponse = $request->input('response');
@@ -105,11 +105,11 @@ class InAppPurchaseController extends BaseController
         $platform = strtolower((string) ($request->input('platform') ?? ($request->input('response')['platform'] ?? '')));
 
         if ($platform === 'android' || $platform === 'google') {
-            return $this->verifyGooglePurchase($request, $google);
+            return $this->verifyGooglePurchase($request);
         }
 
         if ($platform === 'ios' || $platform === 'apple') {
-            return $this->verifyApplePurchase($request, $apple);
+            return $this->verifyApplePurchase($request);
         }
 
         return $this->responseJson(false, 422, 'The platform field is required and must be "android" or "ios".', []);
@@ -118,8 +118,9 @@ class InAppPurchaseController extends BaseController
     /**
      * Internal handler to verify Apple StoreKit 2 purchases.
      */
-    public function verifyApplePurchase(Request $request, AppleIAPService $apple)
+    public function verifyApplePurchase(Request $request, ?AppleIAPService $apple = null)
     {
+        $apple = $apple ?? app(AppleIAPService::class);
         $rawResponse = $request->input('response');
         if (is_string($rawResponse)) {
             $decoded = json_decode($rawResponse, true);
@@ -346,8 +347,9 @@ class InAppPurchaseController extends BaseController
     /**
      * Internal handler to verify Google Play Billing purchases.
      */
-    public function verifyGooglePurchase(Request $request, GoogleIAPService $google)
+    public function verifyGooglePurchase(Request $request, ?GoogleIAPService $google = null)
     {
+        $google = $google ?? app(GoogleIAPService::class);
         $rawResponse = $request->input('response');
         if (is_string($rawResponse)) {
             $decoded = json_decode($rawResponse, true);

@@ -3,42 +3,50 @@
 namespace App\Services;
 
 use Carbon\Carbon;
-use Google\Client;
-use Google\Service\AndroidPublisher;
-use Google\Service\AndroidPublisher\SubscriptionPurchasesAcknowledgeRequest;
-use Google\Service\AndroidPublisher\ProductPurchasesAcknowledgeRequest;
 use Illuminate\Support\Facades\Log;
 
 class GoogleIAPService
 {
-    private AndroidPublisher $api;
-    private string $package;
+    private mixed $api = null;
+    private string $package = '';
 
     public function __construct()
     {
         $package = config('services.google_play.package_name');
         $credentials = config('services.google_play.credentials');
+        $this->package = (string) $package;
 
         if (empty($package)) {
             Log::warning('[GoogleIAPService] GOOGLE_PLAY_PACKAGE_NAME is not configured.');
         }
 
-        $client = new Client();
-
-        if (is_string($credentials) && file_exists($credentials)) {
-            $client->setAuthConfig($credentials);
-        } elseif (is_array($credentials)) {
-            $client->setAuthConfig($credentials);
-        } elseif (is_string($credentials) && ($json = json_decode($credentials, true))) {
-            $client->setAuthConfig($json);
-        } else {
-            Log::warning('[GoogleIAPService] Google Play credentials file not found at: ' . (is_string($credentials) ? $credentials : 'unknown'));
+        if (!class_exists(\Google\Client::class)) {
+            Log::warning('[GoogleIAPService] Google API client library (google/apiclient) is not installed on this server.');
+            $this->api = null;
+            return;
         }
 
-        $client->addScope(AndroidPublisher::ANDROIDPUBLISHER);
+        try {
+            $client = new \Google\Client();
 
-        $this->api = new AndroidPublisher($client);
-        $this->package = (string) $package;
+            if (is_string($credentials) && file_exists($credentials)) {
+                $client->setAuthConfig($credentials);
+            } elseif (is_array($credentials)) {
+                $client->setAuthConfig($credentials);
+            } elseif (is_string($credentials) && ($json = json_decode($credentials, true))) {
+                $client->setAuthConfig($json);
+            } else {
+                Log::warning('[GoogleIAPService] Google Play credentials file not found at: ' . (is_string($credentials) ? $credentials : 'unknown'));
+            }
+
+            if (class_exists(\Google\Service\AndroidPublisher::class)) {
+                $client->addScope(\Google\Service\AndroidPublisher::ANDROIDPUBLISHER);
+                $this->api = new \Google\Service\AndroidPublisher($client);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('[GoogleIAPService] Failed to initialize Google API client: ' . $e->getMessage());
+            $this->api = null;
+        }
     }
 
     /**
@@ -50,6 +58,10 @@ class GoogleIAPService
      */
     public function getSubscription(string $token): array
     {
+        if (!$this->api) {
+            throw new \Exception('Google Play API client is not configured or not installed on this server.');
+        }
+
         $sub = $this->api->purchases_subscriptionsv2->get($this->package, $token);
         $items = $sub->getLineItems();
         $item = $items[0] ?? null;
@@ -81,13 +93,23 @@ class GoogleIAPService
      */
     public function acknowledgeSubscription(string $productId, string $token): void
     {
-        $request = new SubscriptionPurchasesAcknowledgeRequest();
-        $this->api->purchases_subscriptions->acknowledge(
-            $this->package,
-            $productId,
-            $token,
-            $request
-        );
+        if (!$this->api) {
+            return;
+        }
+
+        if (class_exists(\Google\Service\AndroidPublisher\SubscriptionPurchasesAcknowledgeRequest::class)) {
+            try {
+                $request = new \Google\Service\AndroidPublisher\SubscriptionPurchasesAcknowledgeRequest();
+                $this->api->purchases_subscriptions->acknowledge(
+                    $this->package,
+                    $productId,
+                    $token,
+                    $request
+                );
+            } catch (\Throwable $e) {
+                Log::warning('[GoogleIAPService] Acknowledge subscription notice: ' . $e->getMessage());
+            }
+        }
     }
 
     /**
@@ -99,6 +121,10 @@ class GoogleIAPService
      */
     public function getOneTimeProduct(string $productId, string $token): array
     {
+        if (!$this->api) {
+            throw new \Exception('Google Play API client is not configured or not installed on this server.');
+        }
+
         $purchase = $this->api->purchases_products->get($this->package, $productId, $token);
 
         return [
@@ -120,13 +146,23 @@ class GoogleIAPService
      */
     public function acknowledgeProduct(string $productId, string $token): void
     {
-        $request = new ProductPurchasesAcknowledgeRequest();
-        $this->api->purchases_products->acknowledge(
-            $this->package,
-            $productId,
-            $token,
-            $request
-        );
+        if (!$this->api) {
+            return;
+        }
+
+        if (class_exists(\Google\Service\AndroidPublisher\ProductPurchasesAcknowledgeRequest::class)) {
+            try {
+                $request = new \Google\Service\AndroidPublisher\ProductPurchasesAcknowledgeRequest();
+                $this->api->purchases_products->acknowledge(
+                    $this->package,
+                    $productId,
+                    $token,
+                    $request
+                );
+            } catch (\Throwable $e) {
+                Log::warning('[GoogleIAPService] Acknowledge product notice: ' . $e->getMessage());
+            }
+        }
     }
 
     /**
