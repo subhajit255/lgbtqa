@@ -41,8 +41,8 @@ class SubscriptionApiController extends BaseController
      *                 property="data",
      *                 type="array",
      *                 @OA\Items(
-     *                     @OA\Property(property="id", type="string", example="essential_monthly"),
-     *                     @OA\Property(property="plan_id", type="integer", example=2),
+     *                     @OA\Property(property="plan_id", type="integer", example=2, description="Plan numeric ID to pass to verify API"),
+     *                     @OA\Property(property="plan_uuid", type="string", example="d2318a4f-4fef-4c48-9827-063212a4eede", description="Plan UUID"),
      *                     @OA\Property(property="isFree", type="boolean", example=false),
      *                     @OA\Property(property="productId", type="string", example="pm_essential_monthly"),
      *                     @OA\Property(property="title", type="string", example="PM Essential"),
@@ -54,7 +54,6 @@ class SubscriptionApiController extends BaseController
      *                         type="array",
      *                         @OA\Items(type="string", example="Ad-free experience")
      *                     ),
-     *                     @OA\Property(property="sortOrder", type="integer", example=2),
      *                     @OA\Property(property="price", type="number", format="float", example=4.90),
      *                     @OA\Property(property="currency", type="string", example="chf")
      *                 )
@@ -111,8 +110,9 @@ class SubscriptionApiController extends BaseController
             }
 
             return [
-                'id'           => $id,
+                // 'id'           => $id,
                 'plan_id'      => $plan->id,
+                'plan_uuid'      => $plan->uuid,
                 'isFree'       => false,
                 'productId'    => $productId,
                 'title'        => $title,
@@ -120,7 +120,7 @@ class SubscriptionApiController extends BaseController
                 'billingCycle' => strtolower($plan->billing_cycle ?? 'monthly'),
                 'badge'        => $badge,
                 'features'     => array_values($features),
-                'sortOrder'    => $sortOrder,
+                // 'sortOrder'    => $sortOrder,
                 'price'        => (float) $plan->price,
                 'currency'     => strtolower($plan->currency ?? 'chf'),
             ];
@@ -260,12 +260,12 @@ class SubscriptionApiController extends BaseController
         if ($price == 0) {
             if ($plan) {
                 $subscription = $this->grantSubscription(
-                    $user, 
-                    $plan, 
+                    $user,
+                    $plan,
                     'stripe', // Defaulting legacy free flows to stripe/internal
-                    [], 
-                    'ACTIVE', 
-                    now(), 
+                    [],
+                    'ACTIVE',
+                    now(),
                     $isOneTime ? null : ($plan->billing_cycle === 'MONTHLY' ? now()->addMonth() : null)
                 );
 
@@ -703,9 +703,9 @@ class SubscriptionApiController extends BaseController
             if (!empty($list)) {
                 $query->whereHas('hobbies', function ($q) use ($list, $hobbyTitle) {
                     $q->whereIn('name', $list)
-                      ->whereHas('hobby', function ($hq) use ($hobbyTitle) {
-                          $hq->where('title', $hobbyTitle);
-                      });
+                        ->whereHas('hobby', function ($hq) use ($hobbyTitle) {
+                            $hq->where('title', $hobbyTitle);
+                        });
                 });
             }
         }

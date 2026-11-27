@@ -4986,7 +4986,7 @@
                     "Subscriptions"
                 ],
                 "summary": "Unified In-App Purchase Verification (Android & iOS)",
-                "description": "Unified verification endpoint for in-app purchases. Automatically detects Google Play (Android) or Apple App Store (iOS) purchases, validates purchase receipts, cancels any existing active plan, activates the new plan in user_subscriptions, and records the full frontend receipt payload in transactions.purchase_response.",
+                "description": "Unified verification endpoint for in-app purchases. Selects platform strictly via the 'platform' key ('android' or 'ios'), verifies the receipt and plan_id, cancels any existing active plan, activates the new plan in user_subscriptions, and records the full receipt payload in transactions.payment_response and purchase_response.",
                 "operationId": "verifyInAppPurchase",
                 "requestBody": {
                     "description": "Full in-app purchase payload from mobile device (Google Play or Apple App Store)",
@@ -4994,41 +4994,57 @@
                     "content": {
                         "application/json": {
                             "schema": {
+                                "required": [
+                                    "platform"
+                                ],
                                 "properties": {
                                     "platform": {
-                                        "description": "Platform: 'android' or 'ios'",
+                                        "description": "Platform selection (Required: 'android' or 'ios')",
                                         "type": "string",
+                                        "enum": [
+                                            "android",
+                                            "ios"
+                                        ],
                                         "example": "android"
                                     },
-                                    "store": {
-                                        "description": "Store: 'google' or 'apple'",
+                                    "plan_id": {
+                                        "description": "Target subscription plan ID from GET /api/subscription/plans",
+                                        "type": "integer",
+                                        "example": 2
+                                    },
+                                    "plan_uuid": {
+                                        "description": "Plan UUID alias",
                                         "type": "string",
-                                        "example": "google"
+                                        "example": "d2318a4f-4fef-4c48-9827-063212a4eede"
+                                    },
+                                    "response": {
+                                        "description": "Payment response object from Google Play Billing or Apple StoreKit",
+                                        "type": "object"
                                     },
                                     "productId": {
                                         "description": "In-app product ID (e.g. pm_essential_monthly, pm_plus_monthly, pm_premium_monthly)",
                                         "type": "string",
-                                        "example": "pm_premium_monthly"
+                                        "example": "pm_essential_monthly"
                                     },
                                     "purchaseToken": {
                                         "description": "Google Play purchase token (Android)",
                                         "type": "string",
-                                        "example": "anolfjkgfjomdciokdehmhgk.AO-J1OwHJDRAsflMYZHpMc6bC50fTgVsjK46nBtesqxir4_g29isNcs10sFk8QLBHAs5j6mjyxAt4UrAH7mM4DRHSNOYg6V-QQ"
+                                        "example": "kokpiaebccpcfhjjdcmncidf.AO-J1Oymx8AidfHe5noSl6fz93nu1TyhdmIcS-0xIriUVkD66Y1rSWAnFDI9P8Mb7TtPV2dBQ0l00ZDK-X7-0uaRyxnAITSGAA"
                                     },
                                     "transactionId": {
                                         "description": "Google order ID or Apple transaction ID",
                                         "type": "string",
-                                        "example": "GPA.3366-8105-2527-76641"
+                                        "example": "GPA.3319-3341-7819-05086"
                                     },
                                     "id": {
                                         "description": "Alias for transactionId",
                                         "type": "string",
-                                        "example": "GPA.3366-8105-2527-76641"
+                                        "example": "GPA.3319-3341-7819-05086"
                                     },
                                     "transactionDate": {
                                         "description": "Transaction timestamp in milliseconds",
                                         "type": "integer",
-                                        "example": 1795690464138
+                                        "example": 1795717682098
                                     },
                                     "purchaseState": {
                                         "description": "Purchase state string from frontend",
@@ -5058,12 +5074,12 @@
                                     "dataAndroid": {
                                         "description": "Raw JSON receipt string from Google Play billing",
                                         "type": "string",
-                                        "example": "{ 'orderId': 'GPA.3366-8105-2527-76641', 'packageName': 'com.lgbtqia', 'productId': 'pm_premium_monthly' }"
+                                        "example": "{ 'orderId': 'GPA.3319-3341-7819-05086', 'packageName': 'com.lgbtqia', 'productId': 'pm_essential_monthly' }"
                                     },
                                     "signatureAndroid": {
                                         "description": "Cryptographic signature from Google Play",
                                         "type": "string",
-                                        "example": "M3grORETv3ISdl..."
+                                        "example": "UHnAqcWFDfG90Bmo..."
                                     },
                                     "packageNameAndroid": {
                                         "description": "Android package name",
@@ -5102,7 +5118,7 @@
                                             "example": "Google purchase verified successfully"
                                         },
                                         "record": {
-                                            "description": "Active user subscription or support record",
+                                            "description": "Active user subscription or support record with plan_id",
                                             "type": "object"
                                         },
                                         "subscription": {
@@ -5122,56 +5138,7 @@
                         "description": "Forbidden (purchase token already claimed by another user)"
                     },
                     "422": {
-                        "description": "Unprocessable Entity (missing purchase token or transaction ID)"
-                    }
-                },
-                "security": [
-                    {
-                        "bearerAuth": []
-                    }
-                ]
-            }
-        },
-        "/api/subscription/verify": {
-            "post": {
-                "tags": [
-                    "Subscriptions"
-                ],
-                "summary": "Unified In-App Purchase Verification (Subscription Route Alias)",
-                "description": "Alias endpoint for /api/in-app-purchase/verify under the /api/subscription group.",
-                "operationId": "verifySubscriptionAlias",
-                "requestBody": {
-                    "description": "Full in-app purchase payload from mobile device",
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "properties": {
-                                    "platform": {
-                                        "type": "string",
-                                        "example": "android"
-                                    },
-                                    "productId": {
-                                        "type": "string",
-                                        "example": "pm_premium_monthly"
-                                    },
-                                    "purchaseToken": {
-                                        "type": "string",
-                                        "example": "anolfjkgfjomdciokdehmhgk..."
-                                    },
-                                    "transactionId": {
-                                        "type": "string",
-                                        "example": "GPA.3366-8105-2527-76641"
-                                    }
-                                },
-                                "type": "object"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Successful verification"
+                        "description": "Unprocessable Entity (missing platform, missing purchase token, or invalid plan)"
                     }
                 },
                 "security": [
@@ -7812,13 +7779,15 @@
                                             "type": "array",
                                             "items": {
                                                 "properties": {
-                                                    "id": {
-                                                        "type": "string",
-                                                        "example": "essential_monthly"
-                                                    },
                                                     "plan_id": {
+                                                        "description": "Plan numeric ID to pass to verify API",
                                                         "type": "integer",
                                                         "example": 2
+                                                    },
+                                                    "plan_uuid": {
+                                                        "description": "Plan UUID",
+                                                        "type": "string",
+                                                        "example": "d2318a4f-4fef-4c48-9827-063212a4eede"
                                                     },
                                                     "isFree": {
                                                         "type": "boolean",
@@ -7851,10 +7820,6 @@
                                                             "type": "string",
                                                             "example": "Ad-free experience"
                                                         }
-                                                    },
-                                                    "sortOrder": {
-                                                        "type": "integer",
-                                                        "example": 2
                                                     },
                                                     "price": {
                                                         "type": "number",

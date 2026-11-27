@@ -24,27 +24,30 @@ class InAppPurchaseController extends BaseController
      *     path="/api/in-app-purchase/verify",
      *     operationId="verifyInAppPurchase",
      *     summary="Unified In-App Purchase Verification (Android & iOS)",
-     *     description="Unified verification endpoint for in-app purchases. Automatically detects Google Play (Android) or Apple App Store (iOS) purchases, validates purchase receipts, cancels any existing active plan, activates the new plan in user_subscriptions, and records the full frontend receipt payload in transactions.purchase_response.",
+     *     description="Unified verification endpoint for in-app purchases. Selects platform strictly via the 'platform' key ('android' or 'ios'), verifies the receipt and plan_id, cancels any existing active plan, activates the new plan in user_subscriptions, and records the full receipt payload in transactions.payment_response and purchase_response.",
      *     tags={"Subscriptions"},
      *     security={{"bearerAuth":{}}},
      *     @OA\RequestBody(
      *         required=true,
      *         description="Full in-app purchase payload from mobile device (Google Play or Apple App Store)",
      *         @OA\JsonContent(
-     *             @OA\Property(property="platform", type="string", example="android", description="Platform: 'android' or 'ios'"),
-     *             @OA\Property(property="store", type="string", example="google", description="Store: 'google' or 'apple'"),
-     *             @OA\Property(property="productId", type="string", example="pm_premium_monthly", description="In-app product ID (e.g. pm_essential_monthly, pm_plus_monthly, pm_premium_monthly)"),
-     *             @OA\Property(property="purchaseToken", type="string", example="anolfjkgfjomdciokdehmhgk.AO-J1OwHJDRAsflMYZHpMc6bC50fTgVsjK46nBtesqxir4_g29isNcs10sFk8QLBHAs5j6mjyxAt4UrAH7mM4DRHSNOYg6V-QQ", description="Google Play purchase token (Android)"),
-     *             @OA\Property(property="transactionId", type="string", example="GPA.3366-8105-2527-76641", description="Google order ID or Apple transaction ID"),
-     *             @OA\Property(property="id", type="string", example="GPA.3366-8105-2527-76641", description="Alias for transactionId"),
-     *             @OA\Property(property="transactionDate", type="integer", example=1795690464138, description="Transaction timestamp in milliseconds"),
+     *             required={"platform"},
+     *             @OA\Property(property="platform", type="string", enum={"android", "ios"}, example="android", description="Platform selection (Required: 'android' or 'ios')"),
+     *             @OA\Property(property="plan_id", type="integer", example=2, description="Target subscription plan ID from GET /api/subscription/plans"),
+     *             @OA\Property(property="plan_uuid", type="string", example="d2318a4f-4fef-4c48-9827-063212a4eede", description="Plan UUID alias"),
+     *             @OA\Property(property="response", type="object", description="Payment response object from Google Play Billing or Apple StoreKit"),
+     *             @OA\Property(property="productId", type="string", example="pm_essential_monthly", description="In-app product ID (e.g. pm_essential_monthly, pm_plus_monthly, pm_premium_monthly)"),
+     *             @OA\Property(property="purchaseToken", type="string", example="kokpiaebccpcfhjjdcmncidf.AO-J1Oymx8AidfHe5noSl6fz93nu1TyhdmIcS-0xIriUVkD66Y1rSWAnFDI9P8Mb7TtPV2dBQ0l00ZDK-X7-0uaRyxnAITSGAA", description="Google Play purchase token (Android)"),
+     *             @OA\Property(property="transactionId", type="string", example="GPA.3319-3341-7819-05086", description="Google order ID or Apple transaction ID"),
+     *             @OA\Property(property="id", type="string", example="GPA.3319-3341-7819-05086", description="Alias for transactionId"),
+     *             @OA\Property(property="transactionDate", type="integer", example=1795717682098, description="Transaction timestamp in milliseconds"),
      *             @OA\Property(property="purchaseState", type="string", example="purchased", description="Purchase state string from frontend"),
      *             @OA\Property(property="quantity", type="integer", example=1, description="Quantity purchased"),
      *             @OA\Property(property="isAutoRenewing", type="boolean", example=true, description="Whether subscription is auto-renewing"),
      *             @OA\Property(property="autoRenewingAndroid", type="boolean", example=true, description="Android auto-renew flag"),
      *             @OA\Property(property="isAcknowledgedAndroid", type="boolean", example=false, description="Whether purchase is already acknowledged on Android"),
-     *             @OA\Property(property="dataAndroid", type="string", example="{ 'orderId': 'GPA.3366-8105-2527-76641', 'packageName': 'com.lgbtqia', 'productId': 'pm_premium_monthly' }", description="Raw JSON receipt string from Google Play billing"),
-     *             @OA\Property(property="signatureAndroid", type="string", example="M3grORETv3ISdl...", description="Cryptographic signature from Google Play"),
+     *             @OA\Property(property="dataAndroid", type="string", example="{ 'orderId': 'GPA.3319-3341-7819-05086', 'packageName': 'com.lgbtqia', 'productId': 'pm_essential_monthly' }", description="Raw JSON receipt string from Google Play billing"),
+     *             @OA\Property(property="signatureAndroid", type="string", example="UHnAqcWFDfG90Bmo...", description="Cryptographic signature from Google Play"),
      *             @OA\Property(property="packageNameAndroid", type="string", example="com.lgbtqia", description="Android package name"),
      *             @OA\Property(property="obfuscatedAccountIdAndroid", type="string", example="13", description="Obfuscated user account ID"),
      *             @OA\Property(property="is_support", type="boolean", example=false, description="Set to true if this is a one-time voluntary support or consumable add-on")
@@ -56,7 +59,7 @@ class InAppPurchaseController extends BaseController
      *         @OA\JsonContent(
      *             @OA\Property(property="status", type="boolean", example=true),
      *             @OA\Property(property="message", type="string", example="Google purchase verified successfully"),
-     *             @OA\Property(property="record", type="object", description="Active user subscription or support record"),
+     *             @OA\Property(property="record", type="object", description="Active user subscription or support record with plan_id"),
      *             @OA\Property(property="subscription", type="object", description="Alias for record")
      *         )
      *     ),
@@ -70,41 +73,40 @@ class InAppPurchaseController extends BaseController
      *     ),
      *     @OA\Response(
      *         response=422,
-     *         description="Unprocessable Entity (missing purchase token or transaction ID)"
-     *     )
-     * )
-     * @OA\Post(
-     *     path="/api/subscription/verify",
-     *     operationId="verifySubscriptionAlias",
-     *     summary="Unified In-App Purchase Verification (Subscription Route Alias)",
-     *     description="Alias endpoint for /api/in-app-purchase/verify under the /api/subscription group.",
-     *     tags={"Subscriptions"},
-     *     security={{"bearerAuth":{}}},
-     *     @OA\RequestBody(
-     *         required=true,
-     *         description="Full in-app purchase payload from mobile device",
-     *         @OA\JsonContent(
-     *             @OA\Property(property="platform", type="string", example="android"),
-     *             @OA\Property(property="productId", type="string", example="pm_premium_monthly"),
-     *             @OA\Property(property="purchaseToken", type="string", example="anolfjkgfjomdciokdehmhgk..."),
-     *             @OA\Property(property="transactionId", type="string", example="GPA.3366-8105-2527-76641")
-     *         )
-     *     ),
-     *     @OA\Response(
-     *         response=200,
-     *         description="Successful verification"
+     *         description="Unprocessable Entity (missing platform, missing purchase token, or invalid plan)"
      *     )
      * )
      */
     public function verify(Request $request, GoogleIAPService $google, AppleIAPService $apple)
     {
-        $platform = strtolower((string) ($request->input('platform') ?? $request->input('store') ?? ''));
+        // 1. Unpack response if passed inside 'response' key (as array or JSON string)
+        $rawResponse = $request->input('response');
+        if (is_string($rawResponse)) {
+            $decoded = json_decode($rawResponse, true);
+            if (is_array($decoded)) {
+                $rawResponse = $decoded;
+            }
+        }
 
-        if ($platform === 'android' || $platform === 'google' || $request->has('purchaseToken') || $request->has('purchase_token')) {
+        if (is_array($rawResponse)) {
+            $request->merge($rawResponse);
+            $request->merge(['response' => $rawResponse]);
+        } else {
+            $request->merge(['response' => $request->all()]);
+        }
+
+        // Strict platform selection: take only the "platform" key
+        $platform = strtolower((string) ($request->input('platform') ?? ($request->input('response')['platform'] ?? '')));
+
+        if ($platform === 'android' || $platform === 'google') {
             return $this->verifyGooglePurchase($request, $google);
         }
 
-        return $this->verifyApplePurchase($request, $apple);
+        if ($platform === 'ios' || $platform === 'apple') {
+            return $this->verifyApplePurchase($request, $apple);
+        }
+
+        return $this->responseJson(false, 422, 'The platform field is required and must be "android" or "ios".', []);
     }
 
     /**
@@ -144,8 +146,30 @@ class InAppPurchaseController extends BaseController
      */
     public function verifyApplePurchase(Request $request, AppleIAPService $apple)
     {
-        $transactionId = $request->input('transactionId') ?? $request->input('transaction_id') ?? $request->input('id');
-        $productId = $request->input('productId') ?? $request->input('product_id');
+        $rawResponse = $request->input('response');
+        if (is_string($rawResponse)) {
+            $decoded = json_decode($rawResponse, true);
+            $rawResponse = is_array($decoded) ? $decoded : null;
+        }
+        if (!is_array($rawResponse)) {
+            $rawResponse = $request->all();
+        }
+
+        $transactionId = $request->input('transactionId') 
+            ?? $request->input('transaction_id') 
+            ?? $request->input('id')
+            ?? ($rawResponse['transactionId'] ?? null)
+            ?? ($rawResponse['transaction_id'] ?? null)
+            ?? ($rawResponse['id'] ?? null);
+
+        $productId = $request->input('productId') 
+            ?? $request->input('product_id')
+            ?? $request->input('subscription_id')
+            ?? $request->input('subscriptionId')
+            ?? $request->input('plan_id')
+            ?? ($rawResponse['productId'] ?? null)
+            ?? ($rawResponse['product_id'] ?? null)
+            ?? ($rawResponse['subscription_id'] ?? null);
 
         if (empty($transactionId)) {
             return $this->responseJson(false, 422, 'transaction_id or transactionId is required.', []);
@@ -167,6 +191,11 @@ class InAppPurchaseController extends BaseController
 
         $resolvedProductId = $appleData['product_id'] ?? $productId;
         $originalTxId = $appleData['original_transaction_id'] ?? $transactionId;
+
+        $storedResponse = is_array($rawResponse) ? $rawResponse : $request->all();
+        if (isset($storedResponse['id']) && !isset($storedResponse['response'])) {
+            $storedResponse = array_merge(['response' => $storedResponse], $storedResponse);
+        }
 
         if ($request->boolean('is_support')) {
             $supportOption = SupportOption::where('apple_product_id', $resolvedProductId)->first();
@@ -201,7 +230,7 @@ class InAppPurchaseController extends BaseController
                     'Apple Support/Add-on purchase',
                     $originalTxId,
                     null,
-                    $request->all()
+                    $storedResponse
                 );
 
                 DB::commit();
@@ -220,18 +249,57 @@ class InAppPurchaseController extends BaseController
             return $this->responseJson(false, 400, 'This Apple subscription has expired.', []);
         }
 
-        $plan = Plan::where('apple_product_id', $resolvedProductId)
-            ->orWhere('google_product_id', $resolvedProductId)
-            ->first();
+        // 2. Resolve Plan - prioritize explicit plan_id or plan_uuid if provided
+        $plan = null;
+        $explicitPlanId = $request->input('plan_id') 
+            ?? $request->input('planId') 
+            ?? ($rawResponse['plan_id'] ?? null)
+            ?? ($rawResponse['planId'] ?? null);
+
+        if (!empty($explicitPlanId)) {
+            if (is_numeric($explicitPlanId)) {
+                $plan = Plan::find((int) $explicitPlanId);
+            } else {
+                $plan = Plan::where('uuid', $explicitPlanId)->first();
+            }
+        }
+
+        if (!$plan && is_numeric($resolvedProductId)) {
+            $plan = Plan::find((int) $resolvedProductId);
+        }
+
+        if (!$plan && !empty($resolvedProductId)) {
+            $plan = Plan::where('apple_product_id', $resolvedProductId)
+                ->orWhere('google_product_id', $resolvedProductId)
+                ->first();
+        }
+
+        if (!$plan && !empty($resolvedProductId)) {
+            $prefixed = str_starts_with($resolvedProductId, 'pm_') ? $resolvedProductId : 'pm_' . $resolvedProductId;
+            $unprefixed = str_replace('pm_', '', $resolvedProductId);
+            $plan = Plan::where('apple_product_id', $prefixed)
+                ->orWhere('apple_product_id', $unprefixed)
+                ->orWhere('google_product_id', $prefixed)
+                ->orWhere('google_product_id', $unprefixed)
+                ->first();
+        }
 
         if (!$plan && !empty($resolvedProductId)) {
             if (str_contains($resolvedProductId, 'premium')) {
-                $plan = Plan::where('google_product_id', 'pm_premium_monthly')->orWhere('name', 'PM Premium')->first();
+                $plan = Plan::where('google_product_id', 'pm_premium_monthly')->orWhere('name', 'like', '%Premium%')->first();
             } elseif (str_contains($resolvedProductId, 'plus')) {
-                $plan = Plan::where('google_product_id', 'pm_plus_monthly')->orWhere('name', 'PM Plus')->first();
+                $plan = Plan::where('google_product_id', 'pm_plus_monthly')->orWhere('name', 'like', '%Plus%')->first();
             } elseif (str_contains($resolvedProductId, 'essential') || str_contains($resolvedProductId, 'supporter')) {
-                $plan = Plan::where('google_product_id', 'pm_essential_monthly')->orWhere('name', 'PM Supporter')->first();
+                $plan = Plan::where('google_product_id', 'pm_essential_monthly')->orWhere('name', 'like', '%Supporter%')->orWhere('name', 'like', '%Essential%')->first();
             }
+        }
+
+        if (!$plan && ($planId = $request->input('plan_id') ?? $request->input('planId'))) {
+            $plan = Plan::find($planId);
+        }
+
+        if (!$plan) {
+            $plan = Plan::where('is_active', 1)->where('price', '>', 0)->orderBy('id', 'asc')->first();
         }
 
         if (!$plan) {
@@ -273,7 +341,7 @@ class InAppPurchaseController extends BaseController
                 $plan->name . ' Apple Subscription',
                 $originalTxId,
                 null,
-                $request->all()
+                $storedResponse
             );
 
             DB::commit();
@@ -335,15 +403,46 @@ class InAppPurchaseController extends BaseController
      */
     public function verifyGooglePurchase(Request $request, GoogleIAPService $google)
     {
-        $purchaseToken = $request->input('purchaseToken') ?? $request->input('purchase_token');
-        $productId = $request->input('productId') ?? $request->input('product_id');
-        $transactionId = $request->input('transactionId') ?? $request->input('id') ?? $request->input('orderId');
+        $rawResponse = $request->input('response');
+        if (is_string($rawResponse)) {
+            $decoded = json_decode($rawResponse, true);
+            $rawResponse = is_array($decoded) ? $decoded : null;
+        }
+        if (!is_array($rawResponse)) {
+            $rawResponse = $request->all();
+        }
+
+        $purchaseToken = $request->input('purchaseToken') 
+            ?? $request->input('purchase_token')
+            ?? ($rawResponse['purchaseToken'] ?? null)
+            ?? ($rawResponse['purchase_token'] ?? null);
+
+        $productId = $request->input('productId') 
+            ?? $request->input('product_id')
+            ?? $request->input('subscription_id')
+            ?? $request->input('subscriptionId')
+            ?? $request->input('plan_id')
+            ?? ($rawResponse['productId'] ?? null)
+            ?? ($rawResponse['product_id'] ?? null)
+            ?? ($rawResponse['subscription_id'] ?? null);
+
+        $transactionId = $request->input('transactionId') 
+            ?? $request->input('id') 
+            ?? $request->input('orderId')
+            ?? ($rawResponse['transactionId'] ?? null)
+            ?? ($rawResponse['id'] ?? null)
+            ?? ($rawResponse['orderId'] ?? null);
 
         if (empty($purchaseToken)) {
             return $this->responseJson(false, 422, 'purchase_token or purchaseToken is required.', []);
         }
 
         $user = auth()->user();
+
+        $storedResponse = is_array($rawResponse) ? $rawResponse : $request->all();
+        if (isset($storedResponse['id']) && !isset($storedResponse['response'])) {
+            $storedResponse = array_merge(['response' => $storedResponse], $storedResponse);
+        }
 
         if ($request->boolean('is_support')) {
             // One-time support/consumable product verification
@@ -376,7 +475,7 @@ class InAppPurchaseController extends BaseController
             $orderId = $productData['order_id'] ?? $transactionId ?? ('GPA.' . uniqid());
 
             // Acknowledge one-time product if not already acknowledged
-            $isAcknowledged = (bool) ($productData['acknowledged'] ?? $request->input('isAcknowledgedAndroid') ?? false);
+            $isAcknowledged = (bool) ($productData['acknowledged'] ?? $request->input('isAcknowledgedAndroid') ?? ($rawResponse['isAcknowledgedAndroid'] ?? false));
             if (!$isAcknowledged) {
                 try {
                     $google->acknowledgeProduct($resolvedProductId, $purchaseToken);
@@ -411,7 +510,7 @@ class InAppPurchaseController extends BaseController
                     'Google Support/Add-on purchase',
                     $orderId,
                     null,
-                    $request->all()
+                    $storedResponse
                 );
 
                 DB::commit();
@@ -452,13 +551,39 @@ class InAppPurchaseController extends BaseController
         $resolvedProductId = $googleData['product_id'] ?? $productId;
         $orderId = $googleData['order_id'] ?? $transactionId ?? ('GPA.' . uniqid());
 
-        // 2. Resolve Plan
-        $plan = Plan::where('google_product_id', $resolvedProductId)
-            ->orWhere('apple_product_id', $resolvedProductId)
-            ->first();
+        // 2. Resolve Plan - prioritize explicit plan_id or plan_uuid if provided
+        $plan = null;
+        $explicitPlanId = $request->input('plan_id') 
+            ?? $request->input('planId') 
+            ?? ($rawResponse['plan_id'] ?? null)
+            ?? ($rawResponse['planId'] ?? null);
 
-        if (!$plan && ($planId = $request->input('plan_id') ?? $request->input('planId'))) {
-            $plan = Plan::find($planId);
+        if (!empty($explicitPlanId)) {
+            if (is_numeric($explicitPlanId)) {
+                $plan = Plan::find((int) $explicitPlanId);
+            } else {
+                $plan = Plan::where('uuid', $explicitPlanId)->first();
+            }
+        }
+
+        if (!$plan && is_numeric($resolvedProductId)) {
+            $plan = Plan::find((int) $resolvedProductId);
+        }
+
+        if (!$plan && !empty($resolvedProductId)) {
+            $plan = Plan::where('google_product_id', $resolvedProductId)
+                ->orWhere('apple_product_id', $resolvedProductId)
+                ->first();
+        }
+
+        if (!$plan && !empty($resolvedProductId)) {
+            $prefixed = str_starts_with($resolvedProductId, 'pm_') ? $resolvedProductId : 'pm_' . $resolvedProductId;
+            $unprefixed = str_replace('pm_', '', $resolvedProductId);
+            $plan = Plan::where('google_product_id', $prefixed)
+                ->orWhere('google_product_id', $unprefixed)
+                ->orWhere('apple_product_id', $prefixed)
+                ->orWhere('apple_product_id', $unprefixed)
+                ->first();
         }
 
         if (!$plan && !empty($resolvedProductId)) {
@@ -471,6 +596,10 @@ class InAppPurchaseController extends BaseController
             }
         }
 
+        if (!$plan && ($planId = $request->input('plan_id') ?? $request->input('planId'))) {
+            $plan = Plan::find($planId);
+        }
+
         if (!$plan) {
             $plan = Plan::where('is_active', 1)->where('price', '>', 0)->orderBy('id', 'asc')->first();
         }
@@ -480,12 +609,12 @@ class InAppPurchaseController extends BaseController
         }
 
         // 3. Resolve Timestamps and Renewal
-        $startsAt = $googleData['starts_at'] ?? ($request->filled('transactionDate') ? Carbon::createFromTimestampMs((int) $request->transactionDate) : now());
+        $startsAt = $googleData['starts_at'] ?? ($request->filled('transactionDate') ? Carbon::createFromTimestampMs((int) $request->transactionDate) : (isset($rawResponse['transactionDate']) ? Carbon::createFromTimestampMs((int) $rawResponse['transactionDate']) : now()));
         $expiresAt = $googleData['expires_at'] ?? (strtolower($plan->billing_cycle ?? 'monthly') === 'yearly' ? $startsAt->copy()->addYear() : $startsAt->copy()->addMonth());
-        $autoRenew = $googleData['auto_renew'] ?? (bool) ($request->input('isAutoRenewing') ?? $request->input('autoRenewingAndroid') ?? true);
+        $autoRenew = $googleData['auto_renew'] ?? (bool) ($request->input('isAutoRenewing') ?? $request->input('autoRenewingAndroid') ?? ($rawResponse['isAutoRenewing'] ?? ($rawResponse['autoRenewingAndroid'] ?? true)));
 
         // 4. Acknowledge subscription with Google Play if not yet acknowledged
-        $isAcknowledged = (bool) ($googleData['acknowledged'] ?? $request->input('isAcknowledgedAndroid') ?? false);
+        $isAcknowledged = (bool) ($googleData['acknowledged'] ?? $request->input('isAcknowledgedAndroid') ?? ($rawResponse['isAcknowledgedAndroid'] ?? false));
         if (!$isAcknowledged && !empty($resolvedProductId)) {
             try {
                 $google->acknowledgeSubscription($resolvedProductId, $purchaseToken);
@@ -523,7 +652,7 @@ class InAppPurchaseController extends BaseController
                 $plan->name . ' Google Subscription',
                 $orderId,
                 null,
-                $request->all()
+                $storedResponse
             );
 
             DB::commit();

@@ -277,7 +277,6 @@ Route::middleware(['auth:api', \App\Http\Middleware\UpdateUserLastActivity::clas
         Route::get('my-current-subscription', 'myCurrentSubscription');
         Route::post('checkout', 'checkout');
         Route::post('advanced-search', 'advancedSearch');
-        Route::post('verify', [InAppPurchaseController::class, 'verify']);
     });
 
     Route::controller(InAppPurchaseController::class)->prefix('in-app-purchase')->group(function () {
