@@ -31,16 +31,17 @@ class Transaction extends Model
 
     public function getPaymentResponseAttribute($value)
     {
-        if (is_string($value)) {
-            $decoded = json_decode($value, true);
-            return is_array($decoded) ? $decoded : $value;
+        $val = $value ?? ($this->attributes['purchase_response'] ?? null);
+        if (is_string($val)) {
+            $decoded = json_decode($val, true);
+            return is_array($decoded) ? $decoded : $val;
         }
-        return $value;
+        return $val;
     }
 
     public function setPaymentResponseAttribute($value)
     {
-        $this->attributes['payment_response'] = is_array($value) ? json_encode($value) : $value;
+        $this->attributes['purchase_response'] = is_array($value) ? json_encode($value) : $value;
     }
 
     public function user()

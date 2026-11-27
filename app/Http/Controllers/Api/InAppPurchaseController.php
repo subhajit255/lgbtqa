@@ -24,7 +24,7 @@ class InAppPurchaseController extends BaseController
      *     path="/api/in-app-purchase/verify",
      *     operationId="verifyInAppPurchase",
      *     summary="Unified In-App Purchase Verification (Android & iOS)",
-     *     description="Verifies an in-app purchase using platform, plan_id or plan_uuid, and the payment response object. Activates the subscription in user_subscriptions and stores the full response payload into the transactions table.",
+     *     description="Verifies an in-app purchase using platform, plan_id or plan_uuid, and the payment response object. Activates the subscription in user_subscriptions and stores the full response payload into the transactions table (purchase_response column).",
      *     tags={"Subscriptions"},
      *     security={{"bearerAuth":{}}},
      *     @OA\RequestBody(

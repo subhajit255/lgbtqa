@@ -15,9 +15,6 @@ return new class extends Migration
             if (!Schema::hasColumn('transactions', 'purchase_response')) {
                 $table->longText('purchase_response')->nullable()->after('payment_details');
             }
-            if (!Schema::hasColumn('transactions', 'payment_response')) {
-                $table->longText('payment_response')->nullable()->after('purchase_response');
-            }
         });
     }
 
@@ -27,9 +24,6 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('transactions', function (Blueprint $table) {
-            if (Schema::hasColumn('transactions', 'payment_response')) {
-                $table->dropColumn('payment_response');
-            }
             if (Schema::hasColumn('transactions', 'purchase_response')) {
                 $table->dropColumn('purchase_response');
             }

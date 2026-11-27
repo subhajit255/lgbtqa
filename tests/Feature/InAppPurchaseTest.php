@@ -810,6 +810,8 @@ class InAppPurchaseTest extends TestCase
         $tx = Transaction::where('user_id', $user->id)->first();
         $this->assertNotNull($tx);
         $this->assertEquals('GPA.3325-3240-1131-40011', $tx->transaction_id);
+        $this->assertNotNull($tx->purchase_response);
+        $this->assertEquals('GPA.3325-3240-1131-40011', $tx->purchase_response['id']);
         $this->assertNotNull($tx->payment_response);
         $this->assertEquals('GPA.3325-3240-1131-40011', $tx->payment_response['id']);
     }

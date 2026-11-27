@@ -129,7 +129,6 @@ trait PaymentCoreTrait
 
         if ($purchaseResponse !== null) {
             $payload['purchase_response'] = $purchaseResponse;
-            $payload['payment_response']  = $purchaseResponse;
             if (empty($payload['payment_details'])) {
                 $payload['payment_details'] = is_array($purchaseResponse) ? json_encode($purchaseResponse) : $purchaseResponse;
             }
@@ -140,19 +139,10 @@ trait PaymentCoreTrait
             $payload
         );
 
-        if ($purchaseResponse !== null) {
-            $updates = [];
-            if (empty($tx->purchase_response)) {
-                $updates['purchase_response'] = $purchaseResponse;
-            }
-            if (empty($tx->payment_response)) {
-                $updates['payment_response'] = $purchaseResponse;
-            }
-            if (!empty($updates)) {
-                try {
-                    $tx->update($updates);
-                } catch (\Throwable $e) {}
-            }
+        if ($purchaseResponse !== null && empty($tx->purchase_response)) {
+            try {
+                $tx->update(['purchase_response' => $purchaseResponse]);
+            } catch (\Throwable $e) {}
         }
 
         return $tx;
