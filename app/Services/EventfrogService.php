@@ -141,12 +141,13 @@ class EventfrogService
         $stateKey = 'eventfrog_sync_state_' . strtolower($country);
         $state = $resetCheckpoint ? [] : (array) Cache::get($stateKey, []);
 
-        $resumingFull = !$resetCheckpoint
-            && !empty($state['in_progress_full'])
+        $resuming = !$resetCheckpoint
+            && (!empty($state['in_progress']) || !empty($state['in_progress_full']))
             && !empty($state['next_page']);
 
-        $isFull = $resumingFull || (bool) ($options['full'] ?? false);
-        $startPage = $resumingFull ? (int) $state['next_page'] : 1;
+        $resumingFull = $resuming && (($state['mode'] ?? 'full') === 'full' || !empty($state['in_progress_full']));
+        $isFull = $resuming ? $resumingFull : (bool) ($options['full'] ?? false);
+        $startPage = $resuming ? (int) $state['next_page'] : 1;
 
         $baseQuery = [
             'country' => $country,
@@ -154,25 +155,33 @@ class EventfrogService
         ];
 
         $fullFrom = null;
+        $modifiedSince = null;
+
         if (!empty($options['from'])) {
             $baseQuery['from'] = $options['from'];
             $fullFrom = $options['from'];
         } elseif ($isFull) {
-            $fullFrom = $resumingFull && !empty($state['full_from'])
+            $fullFrom = $resuming && !empty($state['full_from'])
                 ? $state['full_from']
                 : Carbon::now('Europe/Zurich')->startOfDay()->toIso8601String();
             $baseQuery['from'] = $fullFrom;
         }
 
         if (!$isFull) {
-            $sinceBase = !empty($state['last_completed_at'])
-                ? Carbon::parse($state['last_completed_at'])->timezone('Europe/Zurich')
-                : Carbon::now('Europe/Zurich');
+            if ($resuming && !empty($state['modified_since'])) {
+                $modifiedSince = $state['modified_since'];
+            } else {
+                $sinceBase = !empty($state['last_completed_at'])
+                    ? Carbon::parse($state['last_completed_at'])->timezone('Europe/Zurich')
+                    : Carbon::now('Europe/Zurich');
 
-            $baseQuery['modifiedSince'] = $sinceBase
-                ->subDays($days)
-                ->startOfDay()
-                ->toIso8601String();
+                $modifiedSince = $sinceBase
+                    ->subDays($days)
+                    ->startOfDay()
+                    ->toIso8601String();
+            }
+
+            $baseQuery['modifiedSince'] = $modifiedSince;
         }
 
         $rubricsMap = $this->getRubricsMap();
@@ -182,8 +191,11 @@ class EventfrogService
             'updated' => 0,
             'skipped' => 0,
             'pages' => 0,
+            'total' => 0,
             'start_page' => $startPage,
-            'resumed' => $resumingFull,
+            'resumed' => $resuming,
+            'has_more' => false,
+            'next_page' => null,
         ];
 
         $page = $startPage;
@@ -209,6 +221,7 @@ class EventfrogService
             $payload = $response->json();
             $events = $payload['events'] ?? [];
             $total = (int) ($payload['totalNumberOfResources'] ?? count($events));
+            $stats['total'] = $total;
 
             if (empty($events)) {
                 $completedAllPages = true;
@@ -248,18 +261,27 @@ class EventfrogService
             $page++;
         }
 
-        if ($isFull && !$completedAllPages) {
+        if (!$completedAllPages) {
+            $stats['has_more'] = true;
+            $stats['next_page'] = $page;
+
             Cache::forever($stateKey, [
-                'in_progress_full' => true,
+                'in_progress' => true,
+                'in_progress_full' => $isFull,
+                'mode' => $isFull ? 'full' : 'delta',
                 'next_page' => $page,
                 'full_from' => $fullFrom,
+                'modified_since' => $modifiedSince,
                 'last_completed_at' => $state['last_completed_at'] ?? null,
             ]);
         } else {
             Cache::forever($stateKey, [
+                'in_progress' => false,
                 'in_progress_full' => false,
+                'mode' => null,
                 'next_page' => null,
                 'full_from' => null,
+                'modified_since' => null,
                 'last_completed_at' => Carbon::now('Europe/Zurich')->toIso8601String(),
             ]);
         }

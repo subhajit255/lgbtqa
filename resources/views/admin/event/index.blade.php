@@ -150,13 +150,13 @@
 
     <div id="eventfrogSyncLoader"
         style="display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 9999; align-items: center; justify-content: center;">
-        <div class="card shadow-lg p-6 text-center" style="min-width: 300px; border-radius: 12px;">
+        <div class="card shadow-lg p-6 text-center" style="min-width: 320px; border-radius: 12px;">
             <div class="d-flex flex-column align-items-center gap-3">
                 <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;">
                     <span class="visually-hidden">Loading...</span>
                 </div>
                 <div class="fw-bold fs-5 text-gray-800">Syncing Eventfrog Events...</div>
-                <div class="text-muted fs-7">Please wait while events are being fetched.</div>
+                <div id="eventfrogSyncProgress" class="text-muted fs-7">Please wait while events are being fetched.</div>
             </div>
         </div>
     </div>
@@ -164,9 +164,10 @@
 
 @push('script')
 <script>
-    document.getElementById('syncEventfrogBtn')?.addEventListener('click', function () {
+    document.getElementById('syncEventfrogBtn')?.addEventListener('click', async function () {
         const btn = this;
         const loader = document.getElementById('eventfrogSyncLoader');
+        const progressEl = document.getElementById('eventfrogSyncProgress');
         const originalText = btn.innerHTML;
 
         btn.disabled = true;
@@ -175,23 +176,38 @@
             loader.style.display = 'flex';
         }
 
-        fetch("{{ route('admin.event.sync-eventfrog') }}", {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'X-CSRF-TOKEN': '{{ csrf_token() }}'
-            },
-            body: JSON.stringify({})
-        })
-        .then(async (res) => {
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok || !data.status) {
-                throw new Error(data.message || 'Failed to sync Eventfrog events.');
+        let totalFetched = 0;
+        let hasMore = true;
+
+        try {
+            while (hasMore) {
+                const res = await fetch("{{ route('admin.event.sync-eventfrog') }}", {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                    },
+                    body: JSON.stringify({ per_page: 25, max_pages: 1 })
+                });
+
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.status) {
+                    throw new Error(data.message || 'Failed to sync Eventfrog events.');
+                }
+
+                const stats = data.data || {};
+                totalFetched += Number(stats.fetched || 0);
+                hasMore = Boolean(stats.has_more);
+
+                if (progressEl) {
+                    const totalSuffix = stats.total ? ` of ${stats.total}` : '';
+                    progressEl.textContent = `Fetched ${totalFetched}${totalSuffix} events... Please wait.`;
+                }
             }
+
             window.location.reload();
-        })
-        .catch((err) => {
+        } catch (err) {
             if (loader) {
                 loader.style.display = 'none';
             }
@@ -206,7 +222,7 @@
             } else {
                 alert(err.message || 'Failed to sync Eventfrog events.');
             }
-        });
+        }
     });
 </script>
 @endpush
