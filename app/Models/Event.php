@@ -16,6 +16,10 @@ class Event extends Model
         'is_all_day' => 'boolean',
         'is_active' => 'integer',
         'location_id' => 'integer',
+        'is_cancelled' => 'boolean',
+        'is_sold_out' => 'boolean',
+        'lowest_ticket_price' => 'decimal:2',
+        'external_modified_at' => 'datetime',
     ];
 
     protected $appends = ['image_path', 'host_image_path'];

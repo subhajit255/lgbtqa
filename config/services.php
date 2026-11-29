@@ -58,4 +58,11 @@ return [
         'environment'  => env('APPLE_STOREKIT_ENV', 'sandbox'), // 'sandbox' or 'production'
     ],
 
+    'eventfrog' => [
+        'base_url' => env('EVENTFROG_BASE_URL', 'https://api.eventfrog.net'),
+        'api_key'  => env('EVENTFROG_API_KEY'),
+        'country'  => env('EVENTFROG_DEFAULT_COUNTRY', 'CH'),
+        'per_page' => (int) env('EVENTFROG_PER_PAGE', 200),
+    ],
+
 ];

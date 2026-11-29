@@ -18,6 +18,9 @@
                         </ul>
                     </div>
                     <div class="d-flex align-items-center gap-2 gap-lg-3">
+                        <button type="button" id="syncEventfrogBtn" class="btn btn-light-primary">
+                            Sync Eventfrog
+                        </button>
                         <div class="d-flex justify-content-end">
                             <button type="button" class="btn btn-dark goTo"
                                 data-action="{{ route('admin.event.add') }}">Add New Event</button>
@@ -52,7 +55,12 @@
                                                         <img src="{{ $detail->image_path }}" alt="Event Banner" style="object-fit: cover; width: 50px; height: 50px; border-radius: 8px;">
                                                     </div>
                                                     <div class="d-flex flex-column">
-                                                        <span class="text-gray-800 fw-bold fs-6">{{ $detail->title }}</span>
+                                                        <span class="text-gray-800 fw-bold fs-6">
+                                                            {{ $detail->title }}
+                                                            @if($detail->source_attribution === 'Eventfrog' || $detail->external_source === 'eventfrog')
+                                                                <span class="badge badge-light-success fs-9 ms-1">Eventfrog</span>
+                                                            @endif
+                                                        </span>
                                                         @if($detail->description)
                                                             <span class="text-muted fs-7">{{ Str::limit($detail->description, 50) }}</span>
                                                         @endif
@@ -140,3 +148,36 @@
         </div>
     </div>
 @endsection
+
+@push('scripts')
+<script>
+    document.getElementById('syncEventfrogBtn')?.addEventListener('click', function () {
+        const btn = this;
+        const originalText = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = 'Syncing...';
+
+        fetch("{{ route('admin.event.sync-eventfrog') }}", {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': '{{ csrf_token() }}'
+            },
+            body: JSON.stringify({ full: false })
+        })
+        .then(res => res.json())
+        .then(data => {
+            alert(data.message || (data.status ? 'Sync completed.' : 'Sync failed.'));
+            if (data.status) {
+                window.location.reload();
+            }
+        })
+        .catch(() => alert('Failed to sync Eventfrog events.'))
+        .finally(() => {
+            btn.disabled = false;
+            btn.innerHTML = originalText;
+        });
+    });
+</script>
+@endpush

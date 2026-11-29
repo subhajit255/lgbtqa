@@ -210,6 +210,7 @@ Route::as('admin.')->group(function () {
             Route::get('list', 'index')->name('list');
             Route::any('add/{uuid?}', 'add')->name('add');
             Route::post('update-status/{id}', 'updateStatus')->name('update-status');
+            Route::post('sync-eventfrog', 'syncEventfrog')->name('sync-eventfrog');
         });
 
         Route::controller(LocationController::class)->as('location.')->prefix('location')->group(function () {

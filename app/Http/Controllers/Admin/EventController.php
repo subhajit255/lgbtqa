@@ -155,4 +155,31 @@ class EventController extends BaseController
 
         return response(['status' => true, 'message' => 'Event status updated successfully']);
     }
+
+    public function syncEventfrog(Request $request, \App\Services\EventfrogService $eventfrog)
+    {
+        try {
+            $stats = $eventfrog->syncEvents([
+                'full' => $request->boolean('full', false),
+                'country' => $request->input('country', config('services.eventfrog.country', 'CH')),
+                'days' => (int) $request->input('days', 3),
+            ]);
+
+            return response()->json([
+                'status' => true,
+                'message' => sprintf(
+                    'Eventfrog sync complete: %d created, %d updated, %d skipped.',
+                    $stats['created'],
+                    $stats['updated'],
+                    $stats['skipped']
+                ),
+                'data' => $stats,
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json([
+                'status' => false,
+                'message' => 'Eventfrog sync failed: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
 }
