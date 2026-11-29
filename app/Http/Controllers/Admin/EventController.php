@@ -158,11 +158,17 @@ class EventController extends BaseController
 
     public function syncEventfrog(Request $request, \App\Services\EventfrogService $eventfrog)
     {
+        @set_time_limit(300);
+
         try {
+            $hasExistingEventfrog = Event::where('external_source', 'eventfrog')->exists();
+            $isFull = $request->has('full') ? $request->boolean('full') : !$hasExistingEventfrog;
+
             $stats = $eventfrog->syncEvents([
-                'full' => $request->boolean('full', false),
+                'full' => $isFull,
                 'country' => $request->input('country', config('services.eventfrog.country', 'CH')),
                 'days' => (int) $request->input('days', 3),
+                'max_pages' => $request->input('max_pages'),
             ]);
 
             return response()->json([

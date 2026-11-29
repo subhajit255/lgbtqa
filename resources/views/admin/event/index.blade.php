@@ -147,15 +147,33 @@
             </div>
         </div>
     </div>
+
+    <div id="eventfrogSyncLoader"
+        style="display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 9999; align-items: center; justify-content: center;">
+        <div class="card shadow-lg p-6 text-center" style="min-width: 300px; border-radius: 12px;">
+            <div class="d-flex flex-column align-items-center gap-3">
+                <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;">
+                    <span class="visually-hidden">Loading...</span>
+                </div>
+                <div class="fw-bold fs-5 text-gray-800">Syncing Eventfrog Events...</div>
+                <div class="text-muted fs-7">Please wait while events are being fetched.</div>
+            </div>
+        </div>
+    </div>
 @endsection
 
-@push('scripts')
+@push('script')
 <script>
     document.getElementById('syncEventfrogBtn')?.addEventListener('click', function () {
         const btn = this;
+        const loader = document.getElementById('eventfrogSyncLoader');
         const originalText = btn.innerHTML;
+
         btn.disabled = true;
-        btn.innerHTML = 'Syncing...';
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Syncing...';
+        if (loader) {
+            loader.style.display = 'flex';
+        }
 
         fetch("{{ route('admin.event.sync-eventfrog') }}", {
             method: 'POST',
@@ -164,19 +182,30 @@
                 'Accept': 'application/json',
                 'X-CSRF-TOKEN': '{{ csrf_token() }}'
             },
-            body: JSON.stringify({ full: false })
+            body: JSON.stringify({})
         })
-        .then(res => res.json())
-        .then(data => {
-            alert(data.message || (data.status ? 'Sync completed.' : 'Sync failed.'));
-            if (data.status) {
-                window.location.reload();
+        .then(async (res) => {
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.status) {
+                throw new Error(data.message || 'Failed to sync Eventfrog events.');
             }
+            window.location.reload();
         })
-        .catch(() => alert('Failed to sync Eventfrog events.'))
-        .finally(() => {
+        .catch((err) => {
+            if (loader) {
+                loader.style.display = 'none';
+            }
             btn.disabled = false;
             btn.innerHTML = originalText;
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Sync Failed',
+                    text: err.message || 'Failed to sync Eventfrog events.'
+                });
+            } else {
+                alert(err.message || 'Failed to sync Eventfrog events.');
+            }
         });
     });
 </script>
