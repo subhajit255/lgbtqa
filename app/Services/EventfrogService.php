@@ -132,25 +132,44 @@ class EventfrogService
      */
     public function syncEvents(array $options = []): array
     {
-        $isFull = (bool) ($options['full'] ?? false);
         $country = (string) ($options['country'] ?? $this->defaultCountry);
         $days = max(1, (int) ($options['days'] ?? 3));
         $perPage = max(1, min(1000, (int) ($options['per_page'] ?? $this->perPage)));
         $maxPages = !empty($options['max_pages']) ? (int) $options['max_pages'] : null;
+        $resetCheckpoint = (bool) ($options['reset'] ?? false);
+
+        $stateKey = 'eventfrog_sync_state_' . strtolower($country);
+        $state = $resetCheckpoint ? [] : (array) Cache::get($stateKey, []);
+
+        $resumingFull = !$resetCheckpoint
+            && !empty($state['in_progress_full'])
+            && !empty($state['next_page']);
+
+        $isFull = $resumingFull || (bool) ($options['full'] ?? false);
+        $startPage = $resumingFull ? (int) $state['next_page'] : 1;
 
         $baseQuery = [
             'country' => $country,
             'perPage' => $perPage,
         ];
 
+        $fullFrom = null;
         if (!empty($options['from'])) {
             $baseQuery['from'] = $options['from'];
+            $fullFrom = $options['from'];
         } elseif ($isFull) {
-            $baseQuery['from'] = Carbon::now('Europe/Zurich')->startOfDay()->toIso8601String();
+            $fullFrom = $resumingFull && !empty($state['full_from'])
+                ? $state['full_from']
+                : Carbon::now('Europe/Zurich')->startOfDay()->toIso8601String();
+            $baseQuery['from'] = $fullFrom;
         }
 
         if (!$isFull) {
-            $baseQuery['modifiedSince'] = Carbon::now('Europe/Zurich')
+            $sinceBase = !empty($state['last_completed_at'])
+                ? Carbon::parse($state['last_completed_at'])->timezone('Europe/Zurich')
+                : Carbon::now('Europe/Zurich');
+
+            $baseQuery['modifiedSince'] = $sinceBase
                 ->subDays($days)
                 ->startOfDay()
                 ->toIso8601String();
@@ -163,13 +182,17 @@ class EventfrogService
             'updated' => 0,
             'skipped' => 0,
             'pages' => 0,
+            'start_page' => $startPage,
+            'resumed' => $resumingFull,
         ];
 
-        $page = 1;
+        $page = $startPage;
+        $pagesProcessed = 0;
+        $completedAllPages = false;
         $locationCache = [];
 
         while (true) {
-            if ($maxPages !== null && $page > $maxPages) {
+            if ($maxPages !== null && $pagesProcessed >= $maxPages) {
                 break;
             }
 
@@ -188,10 +211,12 @@ class EventfrogService
             $total = (int) ($payload['totalNumberOfResources'] ?? count($events));
 
             if (empty($events)) {
+                $completedAllPages = true;
                 break;
             }
 
             $stats['pages']++;
+            $pagesProcessed++;
             $stats['fetched'] += count($events);
 
             // Collect uncached location IDs from this page and batch-fetch them
@@ -214,11 +239,29 @@ class EventfrogService
                 $stats[$result]++;
             }
 
-            if ($stats['fetched'] >= $total || count($events) < $perPage) {
+            $cumulativeCount = (($page - 1) * $perPage) + count($events);
+            if ($cumulativeCount >= $total || count($events) < $perPage) {
+                $completedAllPages = true;
                 break;
             }
 
             $page++;
+        }
+
+        if ($isFull && !$completedAllPages) {
+            Cache::forever($stateKey, [
+                'in_progress_full' => true,
+                'next_page' => $page,
+                'full_from' => $fullFrom,
+                'last_completed_at' => $state['last_completed_at'] ?? null,
+            ]);
+        } else {
+            Cache::forever($stateKey, [
+                'in_progress_full' => false,
+                'next_page' => null,
+                'full_from' => null,
+                'last_completed_at' => Carbon::now('Europe/Zurich')->toIso8601String(),
+            ]);
         }
 
         return $stats;
@@ -243,6 +286,26 @@ class EventfrogService
             ->where('external_id', $externalId)
             ->first();
 
+        $modifyDate = !empty($item['modifyDate']) ? Carbon::parse($item['modifyDate']) : null;
+        $imageUrl = $item['emblemToShow']['url'] ?? null;
+
+        if (
+            $existing
+            && $modifyDate
+            && $existing->external_modified_at
+            && $existing->external_modified_at->equalTo($modifyDate)
+        ) {
+            $imageUpToDate = empty($imageUrl) || (
+                $existing->external_image_url === $imageUrl
+                && $existing->image
+                && Storage::disk('public')->exists('events/' . $existing->image)
+            );
+
+            if ($imageUpToDate) {
+                return 'skipped';
+            }
+        }
+
         $begin = Carbon::parse($beginRaw);
         $end = !empty($item['end']) ? Carbon::parse($item['end']) : null;
 
@@ -260,7 +323,6 @@ class EventfrogService
         $isPublished = (bool) ($item['published'] ?? true);
         $isPublicActive = !$isCancelled && $isVisible && $isPublished;
 
-        $imageUrl = $item['emblemToShow']['url'] ?? null;
         $localImage = $this->syncEventImage($imageUrl, $existing);
 
         $attributes = [
@@ -319,7 +381,7 @@ class EventfrogService
             $existing
             && $existing->image
             && $existing->external_image_url === $imageUrl
-            && file_exists(storage_path('app/public/events/' . $existing->image))
+            && Storage::disk('public')->exists('events/' . $existing->image)
         ) {
             return $existing->image;
         }

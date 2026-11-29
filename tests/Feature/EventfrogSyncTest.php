@@ -240,4 +240,91 @@ class EventfrogSyncTest extends TestCase
         $this->assertEquals(0, $event->is_active);
         $this->assertEquals('PAUSED', $event->admin_status);
     }
+
+    public function test_eventfrog_sync_skips_unchanged_events_and_resumes_page_checkpoint(): void
+    {
+        Storage::fake('public');
+        Cache::forget('eventfrog_sync_state_ch');
+        config()->set('services.eventfrog.per_page', 1);
+
+        Http::fake([
+            'https://api.eventfrog.net/public/v1/rubrics*' => Http::response([
+                'totalNumberOfResources' => 0,
+                'rubrics' => [],
+            ], 200),
+            'https://api.eventfrog.net/public/v1/events*page=1*' => Http::response([
+                'totalNumberOfResources' => 2,
+                'events' => [
+                    [
+                        'id' => '700001',
+                        'rubricId' => 1,
+                        'title' => ['en' => 'Page 1 Event'],
+                        'url' => 'https://www.eventfrog.ch/en/p/event-700001',
+                        'begin' => '2026-12-25T19:00:00+01:00',
+                        'cancelled' => false,
+                        'visible' => true,
+                        'published' => true,
+                        'soldOut' => false,
+                        'agendaEntryOnly' => true,
+                        'littleTicketsLeft' => false,
+                        'locationIds' => [],
+                        'modifyDate' => '2026-11-28T10:00:00Z',
+                        'shortDescription' => ['en' => 'First page'],
+                        'descriptionAsHTML' => ['en' => '<p>First page</p>'],
+                    ],
+                ],
+            ], 200),
+            'https://api.eventfrog.net/public/v1/events*page=2*' => Http::response([
+                'totalNumberOfResources' => 2,
+                'events' => [
+                    [
+                        'id' => '700002',
+                        'rubricId' => 1,
+                        'title' => ['en' => 'Page 2 Event'],
+                        'url' => 'https://www.eventfrog.ch/en/p/event-700002',
+                        'begin' => '2026-12-26T19:00:00+01:00',
+                        'cancelled' => false,
+                        'visible' => true,
+                        'published' => true,
+                        'soldOut' => false,
+                        'agendaEntryOnly' => true,
+                        'littleTicketsLeft' => false,
+                        'locationIds' => [],
+                        'modifyDate' => '2026-11-28T10:00:00Z',
+                        'shortDescription' => ['en' => 'Second page'],
+                        'descriptionAsHTML' => ['en' => '<p>Second page</p>'],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        // 1. Cron fetches only page 1 of a full sync
+        $this->artisan('eventfrog:sync', ['--full' => true, '--max-pages' => 1])
+            ->assertExitCode(0);
+
+        $this->assertDatabaseCount('events', 1);
+        $this->assertNotNull(Event::where('external_id', '700001')->first());
+
+        $checkpoint = Cache::get('eventfrog_sync_state_ch');
+        $this->assertTrue($checkpoint['in_progress_full']);
+        $this->assertEquals(2, $checkpoint['next_page']);
+
+        // 2. Admin clicks Sync Eventfrog -> resumes at page 2 (only remaining data fetched)
+        $stats = app(\App\Services\EventfrogService::class)->syncEvents(['full' => false]);
+        $this->assertTrue($stats['resumed']);
+        $this->assertEquals(2, $stats['start_page']);
+        $this->assertEquals(1, $stats['created']);
+        $this->assertDatabaseCount('events', 2);
+        $this->assertNotNull(Event::where('external_id', '700002')->first());
+
+        $finalState = Cache::get('eventfrog_sync_state_ch');
+        $this->assertFalse($finalState['in_progress_full']);
+        $this->assertNull($finalState['next_page']);
+
+        // 3. Re-running with identical modifyDate skips unchanged rows
+        $deltaStats = app(\App\Services\EventfrogService::class)->syncEvents(['full' => true]);
+        $this->assertEquals(0, $deltaStats['created']);
+        $this->assertEquals(0, $deltaStats['updated']);
+        $this->assertEquals(2, $deltaStats['skipped']);
+    }
 }
