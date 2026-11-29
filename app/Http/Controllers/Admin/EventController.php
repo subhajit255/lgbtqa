@@ -168,7 +168,7 @@ class EventController extends BaseController
                 'full' => $isFull,
                 'country' => $request->input('country', config('services.eventfrog.country', 'CH')),
                 'days' => (int) $request->input('days', 3),
-                'per_page' => (int) $request->input('per_page', 25),
+                'per_page' => (int) $request->input('per_page', 100),
                 'max_pages' => (int) $request->input('max_pages', 1),
             ]);
 

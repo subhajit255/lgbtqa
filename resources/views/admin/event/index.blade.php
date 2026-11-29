@@ -150,13 +150,16 @@
 
     <div id="eventfrogSyncLoader"
         style="display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 9999; align-items: center; justify-content: center;">
-        <div class="card shadow-lg p-6 text-center" style="min-width: 320px; border-radius: 12px;">
+        <div class="card shadow-lg p-6 text-center" style="min-width: 340px; border-radius: 12px;">
             <div class="d-flex flex-column align-items-center gap-3">
                 <div class="spinner-border text-primary" role="status" style="width: 3rem; height: 3rem;">
                     <span class="visually-hidden">Loading...</span>
                 </div>
                 <div class="fw-bold fs-5 text-gray-800">Syncing Eventfrog Events...</div>
                 <div id="eventfrogSyncProgress" class="text-muted fs-7">Please wait while events are being fetched.</div>
+                <button type="button" id="stopEventfrogSyncBtn" class="btn btn-sm btn-light-danger mt-2">
+                    Stop &amp; Reload
+                </button>
             </div>
         </div>
     </div>
@@ -168,7 +171,19 @@
         const btn = this;
         const loader = document.getElementById('eventfrogSyncLoader');
         const progressEl = document.getElementById('eventfrogSyncProgress');
+        const stopBtn = document.getElementById('stopEventfrogSyncBtn');
         const originalText = btn.innerHTML;
+
+        let stopRequested = false;
+        if (stopBtn) {
+            stopBtn.disabled = false;
+            stopBtn.textContent = 'Stop & Reload';
+            stopBtn.onclick = function () {
+                stopRequested = true;
+                stopBtn.disabled = true;
+                stopBtn.textContent = 'Stopping after current batch...';
+            };
+        }
 
         btn.disabled = true;
         btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Syncing...';
@@ -180,7 +195,7 @@
         let hasMore = true;
 
         try {
-            while (hasMore) {
+            while (hasMore && !stopRequested) {
                 const res = await fetch("{{ route('admin.event.sync-eventfrog') }}", {
                     method: 'POST',
                     headers: {
@@ -188,7 +203,7 @@
                         'Accept': 'application/json',
                         'X-CSRF-TOKEN': '{{ csrf_token() }}'
                     },
-                    body: JSON.stringify({ per_page: 25, max_pages: 1 })
+                    body: JSON.stringify({ per_page: 100, max_pages: 1 })
                 });
 
                 const data = await res.json().catch(() => ({}));
@@ -202,7 +217,7 @@
 
                 if (progressEl) {
                     const totalSuffix = stats.total ? ` of ${stats.total}` : '';
-                    progressEl.textContent = `Fetched ${totalFetched}${totalSuffix} events... Please wait.`;
+                    progressEl.textContent = `Fetched ${totalFetched}${totalSuffix} events (page ${stats.start_page || 1})...`;
                 }
             }
 

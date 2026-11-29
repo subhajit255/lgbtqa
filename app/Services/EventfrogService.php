@@ -247,8 +247,29 @@ class EventfrogService
                 $locationCache += $this->fetchLocationsBatch($neededLocationIds);
             }
 
+            // Preload existing records and download new/changed images in parallel
+            $pageExternalIds = array_values(array_filter(array_map(
+                fn ($item) => isset($item['id']) ? (string) $item['id'] : '',
+                $events
+            )));
+            $existingByExternalId = !empty($pageExternalIds)
+                ? Event::where('external_source', 'eventfrog')
+                    ->whereIn('external_id', $pageExternalIds)
+                    ->get()
+                    ->keyBy('external_id')
+                : collect();
+
+            $prefetchedImages = $this->prefetchEventImages($events, $existingByExternalId);
+
             foreach ($events as $item) {
-                $result = $this->upsertEvent($item, $rubricsMap, $locationCache);
+                $externalId = isset($item['id']) ? (string) $item['id'] : '';
+                $result = $this->upsertEvent(
+                    $item,
+                    $rubricsMap,
+                    $locationCache,
+                    $existingByExternalId->get($externalId),
+                    $prefetchedImages
+                );
                 $stats[$result]++;
             }
 
@@ -294,8 +315,13 @@ class EventfrogService
      *
      * @return 'created'|'updated'|'skipped'
      */
-    public function upsertEvent(array $item, array $rubricsMap = [], array $locationCache = []): string
-    {
+    public function upsertEvent(
+        array $item,
+        array $rubricsMap = [],
+        array $locationCache = [],
+        ?Event $preloadedExisting = null,
+        array $prefetchedImages = []
+    ): string {
         $externalId = isset($item['id']) ? (string) $item['id'] : '';
         $title = $this->pickLocalizedText($item['title'] ?? null);
         $beginRaw = $item['begin'] ?? null;
@@ -304,7 +330,7 @@ class EventfrogService
             return 'skipped';
         }
 
-        $existing = Event::where('external_source', 'eventfrog')
+        $existing = $preloadedExisting ?? Event::where('external_source', 'eventfrog')
             ->where('external_id', $externalId)
             ->first();
 
@@ -345,7 +371,9 @@ class EventfrogService
         $isPublished = (bool) ($item['published'] ?? true);
         $isPublicActive = !$isCancelled && $isVisible && $isPublished;
 
-        $localImage = $this->syncEventImage($imageUrl, $existing);
+        $localImage = ($imageUrl && isset($prefetchedImages[$imageUrl]))
+            ? $prefetchedImages[$imageUrl]
+            : $this->syncEventImage($imageUrl, $existing);
 
         $attributes = [
             'title' => Str::limit($title, 255, ''),
@@ -387,6 +415,69 @@ class EventfrogService
 
         Event::create($attributes);
         return 'created';
+    }
+
+    /**
+     * Download missing/changed Eventfrog images for a page of events in parallel.
+     *
+     * @param array<int, array> $events
+     * @param \Illuminate\Support\Collection<string, Event> $existingByExternalId
+     * @return array<string, string>
+     */
+    protected function prefetchEventImages(array $events, $existingByExternalId): array
+    {
+        $urlsToDownload = [];
+
+        foreach ($events as $item) {
+            $externalId = isset($item['id']) ? (string) $item['id'] : '';
+            $imageUrl = $item['emblemToShow']['url'] ?? null;
+            if ($externalId === '' || empty($imageUrl)) {
+                continue;
+            }
+
+            $existing = $existingByExternalId->get($externalId);
+            if (
+                $existing
+                && $existing->image
+                && $existing->external_image_url === $imageUrl
+                && Storage::disk('public')->exists('events/' . $existing->image)
+            ) {
+                continue;
+            }
+
+            $urlsToDownload[$imageUrl] = $imageUrl;
+        }
+
+        if (empty($urlsToDownload)) {
+            return [];
+        }
+
+        $downloaded = [];
+        foreach (array_chunk(array_values($urlsToDownload), 25) as $chunk) {
+            try {
+                $responses = Http::pool(function ($pool) use ($chunk) {
+                    foreach ($chunk as $idx => $url) {
+                        $pool->as((string) $idx)->timeout(8)->get($url);
+                    }
+                });
+
+                foreach ($chunk as $idx => $url) {
+                    $res = $responses[(string) $idx] ?? null;
+                    if ($res instanceof \Illuminate\Http\Client\Response && $res->successful() && !empty($res->body())) {
+                        $extension = $this->guessImageExtension($url, $res->header('Content-Type'));
+                        $filename = 'ef_' . md5($url) . '.' . $extension;
+                        Storage::disk('public')->put('events/' . $filename, $res->body());
+                        $downloaded[$url] = $filename;
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::warning('[EventfrogService] Parallel image download notice', [
+                    'error' => $e->getMessage(),
+                ]);
+            }
+        }
+
+        return $downloaded;
     }
 
     /**
