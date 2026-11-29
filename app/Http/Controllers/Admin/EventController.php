@@ -17,7 +17,21 @@ class EventController extends BaseController
 
     public function index(Request $request)
     {
-        $details = Event::query()->latest()->get();
+        $keyword = trim((string) $request->get('keyword', ''));
+        $query = Event::query();
+
+        if ($keyword !== '') {
+            $query->where(function ($q) use ($keyword) {
+                $q->where('title', 'like', "%{$keyword}%")
+                  ->orWhere('location_string', 'like', "%{$keyword}%")
+                  ->orWhere('location', 'like', "%{$keyword}%")
+                  ->orWhere('host_name', 'like', "%{$keyword}%")
+                  ->orWhere('tags', 'like', "%{$keyword}%")
+                  ->orWhere('source_attribution', 'like', "%{$keyword}%");
+            });
+        }
+
+        $details = $query->latest()->paginate(15);
         return view('admin.event.index', compact('details'));
     }
 

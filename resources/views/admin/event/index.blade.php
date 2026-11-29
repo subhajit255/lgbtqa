@@ -17,13 +17,30 @@
                             <li class="breadcrumb-item text-muted">Events</li>
                         </ul>
                     </div>
-                    <div class="d-flex align-items-center gap-2 gap-lg-3">
-                        <button type="button" id="syncEventfrogBtn" class="btn btn-light-primary">
-                            Sync Eventfrog
+                    <div class="d-flex align-items-center flex-wrap gap-2 gap-lg-3">
+                        <form action="{{ route('admin.event.list') }}" method="GET"
+                            class="d-flex align-items-center my-1 gap-2">
+                            <div class="position-relative">
+                                <i class="fas fa-search position-absolute top-50 translate-middle-y ms-4 text-gray-500"></i>
+                                <input type="text" name="keyword" value="{{ request()->get('keyword') }}"
+                                    class="form-control form-control-sm form-control-solid ps-12 glass-input"
+                                    placeholder="Search Event..." style="width: 240px;">
+                            </div>
+                            <button type="submit" class="btn btn-sm btn-primary glass-button px-4">
+                                <i class="fas fa-search me-1"></i> Search
+                            </button>
+                            <a href="{{ route('admin.event.list') }}" class="btn btn-sm btn-secondary glass-button px-4">
+                                <i class="fas fa-sync-alt me-1"></i> Reset
+                            </a>
+                        </form>
+                        <button type="button" id="syncEventfrogBtn" class="btn btn-sm btn-light-primary">
+                            <i class="fas fa-cloud-download-alt me-1"></i> Sync Eventfrog
                         </button>
                         <div class="d-flex justify-content-end">
-                            <button type="button" class="btn btn-dark goTo"
-                                data-action="{{ route('admin.event.add') }}">Add New Event</button>
+                            <button type="button" class="btn btn-sm btn-dark goTo"
+                                data-action="{{ route('admin.event.add') }}">
+                                <i class="fas fa-plus me-1"></i> Add New Event
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -31,8 +48,8 @@
             <div id="kt_app_content" class="app-content flex-column-fluid">
                 <div id="kt_app_content_container" class="app-container container-xxl">
                     <div class="card">
-                        <div class="card-body pt-0 table-responsive">
-                            <table class="table align-middle table-row-dashed fs-6 gy-5 dataTable" id="kt_events_table">
+                        <div class="card-body table-responsive">
+                            <table class="table align-middle table-row-dashed fs-6 gy-5" id="kt_events_table">
                                 <thead>
                                     <tr class="text-start text-gray-400 fw-bold fs-7 text-uppercase gs-0">
                                         <th class="min-w-50px">Sl No</th>
@@ -48,7 +65,7 @@
                                 <tbody class="fw-semibold text-gray-600">
                                     @forelse ($details as $detail)
                                         <tr>
-                                            <td>{{ $loop->iteration }}</td>
+                                            <td>{{ $details->firstItem() + $loop->index }}</td>
                                             <td>
                                                 <div class="d-flex align-items-center">
                                                     <div class="symbol symbol-50px me-3">
@@ -136,11 +153,20 @@
                                         </tr>
                                     @empty
                                         <tr>
-                                            <td colspan="8" class="text-center text-muted">No Events Found.</td>
+                                            <td colspan="8">
+                                                @include('partials.empty_state', [
+                                                    'title' => 'No Events Found',
+                                                    'description' => "We couldn't find any events matching your criteria. Try resetting your search or syncing from Eventfrog.",
+                                                    'action_url' => route('admin.event.add'),
+                                                    'action_text' => 'Add New Event',
+                                                    'action_icon' => 'fas fa-plus',
+                                                ])
+                                            </td>
                                         </tr>
                                     @endforelse
                                 </tbody>
                             </table>
+                            {!! $details->withQueryString()->links('pagination::bootstrap-5') !!}
                         </div>
                     </div>
                 </div>
