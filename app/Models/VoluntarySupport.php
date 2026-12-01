@@ -12,6 +12,13 @@ class VoluntarySupport extends Model
 
     protected $guarded = [];
 
+    protected $casts = [
+        'amount' => 'decimal:2',
+        'auto_renew' => 'boolean',
+        'starts_at' => 'datetime',
+        'expires_at' => 'datetime',
+    ];
+
     public static function boot()
     {
         parent::boot();

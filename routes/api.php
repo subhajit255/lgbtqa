@@ -288,6 +288,7 @@ Route::middleware(['auth:api', \App\Http\Middleware\UpdateUserLastActivity::clas
     Route::controller(SupportController::class)->prefix('support')->group(function () {
         Route::get('options', 'getOptions');
         Route::post('verify-receipt', 'verifyReceipt');
+        Route::get('payment-history', 'paymentHistory');
         Route::get('recognition', 'getRecognition');
         Route::post('recognition', 'updateRecognition');
     });

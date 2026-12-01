@@ -7834,37 +7834,54 @@
                 "tags": [
                     "Voluntary Support"
                 ],
-                "summary": "Verify voluntary support payment receipt",
+                "summary": "Verify voluntary support in-app purchase receipt",
+                "description": "Verifies a Google Play or Apple StoreKit voluntary support purchase (ONE_TIME or MONTHLY), records it in voluntary_supports, and stores payment_response into transactions.purchase_response.",
                 "operationId": "verifySupportReceipt",
                 "requestBody": {
                     "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
+                                "required": [
+                                    "payment_response",
+                                    "type"
+                                ],
                                 "properties": {
+                                    "plan_name": {
+                                        "description": "Display name of the selected support plan",
+                                        "type": "string",
+                                        "example": "Supporter Monthly CHF 5"
+                                    },
                                     "type": {
+                                        "description": "ONE_TIME for single payment, MONTHLY for recurring subscription",
                                         "type": "string",
                                         "enum": [
                                             "ONE_TIME",
                                             "MONTHLY"
                                         ],
-                                        "example": "ONE_TIME"
+                                        "example": "MONTHLY"
                                     },
-                                    "amount": {
-                                        "type": "number",
-                                        "example": 10
-                                    },
-                                    "currency": {
-                                        "type": "string",
-                                        "example": "CHF"
-                                    },
-                                    "stripe_payment_intent_id": {
-                                        "type": "string",
-                                        "example": "pi_12345"
-                                    },
-                                    "stripe_subscription_id": {
-                                        "type": "string",
-                                        "example": "sub_12345"
+                                    "payment_response": {
+                                        "description": "Full payment receipt object returned by Google Play Billing or Apple StoreKit",
+                                        "type": "object",
+                                        "example": {
+                                            "id": "GPA.3388-6173-8858-34398",
+                                            "productId": "pm_support_monthly_5",
+                                            "transactionDate": 1796066114477,
+                                            "purchaseToken": "ejfpdlagfddpfbhfelijcohf.AO-J1OxLFNhItVlsnhks41Gldj0RcqE08BEOFaHwvxhJvfx3xPjiqyef_BPxWkLhPmXN324PllOtRBmwDCzVNUAj_UyAv-qNpw",
+                                            "platform": "android",
+                                            "store": "google",
+                                            "quantity": 1,
+                                            "purchaseState": "purchased",
+                                            "isAutoRenewing": true,
+                                            "transactionId": "GPA.3388-6173-8858-34398",
+                                            "autoRenewingAndroid": true,
+                                            "dataAndroid": "{ 'orderId': 'GPA.3388-6173-8858-34398', 'packageName': 'com.lgbtqia', 'productId': 'pm_support_monthly_5' }",
+                                            "signatureAndroid": "td2NpgRvVBqYdpy3...",
+                                            "isAcknowledgedAndroid": false,
+                                            "packageNameAndroid": "com.lgbtqia",
+                                            "obfuscatedAccountIdAndroid": "13"
+                                        }
                                     }
                                 },
                                 "type": "object"
@@ -7875,6 +7892,58 @@
                 "responses": {
                     "200": {
                         "description": "Support confirmed successfully."
+                    },
+                    "403": {
+                        "description": "Purchase already linked to another account."
+                    },
+                    "422": {
+                        "description": "Validation failed."
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/support/payment-history": {
+            "get": {
+                "tags": [
+                    "Voluntary Support"
+                ],
+                "summary": "Get authenticated user's payment history",
+                "description": "Returns all completed/recorded voluntary support (ONE_TIME and MONTHLY) and subscription payments for the authenticated user.",
+                "operationId": "getSupportPaymentHistory",
+                "parameters": [
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "description": "Items per page (default 20)",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 20
+                        }
+                    },
+                    {
+                        "name": "type",
+                        "in": "query",
+                        "description": "Optional filter: ONE_TIME, MONTHLY, or ALL",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "ALL",
+                                "ONE_TIME",
+                                "MONTHLY"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Payment history retrieved successfully."
                     }
                 },
                 "security": [
