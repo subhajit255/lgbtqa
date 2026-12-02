@@ -233,4 +233,66 @@ class VoluntarySupportIapTest extends TestCase
         $oneTimeResponse->assertJsonPath('data.0.type', 'ONE_TIME');
         $oneTimeResponse->assertJsonPath('data.0.auto_renew', false);
     }
+
+    public function test_google_play_webhook_renews_monthly_voluntary_support_and_logs_transaction(): void
+    {
+        $user = User::factory()->create();
+
+        $support = VoluntarySupport::create([
+            'user_id' => $user->id,
+            'plan_name' => 'Supporter Monthly CHF 5',
+            'product_id' => 'pm_support_monthly_5',
+            'type' => 'MONTHLY',
+            'amount' => 5.00,
+            'currency' => 'CHF',
+            'store_type' => 'google',
+            'purchase_token' => 'support_webhook_token_123',
+            'auto_renew' => true,
+            'status' => 'ACTIVE',
+            'expires_at' => now()->addDay(),
+        ]);
+
+        $newExpiry = now()->addMonth()->addDay();
+        $mockGoogle = Mockery::mock(GoogleIAPService::class);
+        $mockGoogle->shouldReceive('getSubscription')->andReturn([
+            'product_id' => 'pm_support_monthly_5',
+            'state' => 'SUBSCRIPTION_STATE_ACTIVE',
+            'starts_at' => now(),
+            'expires_at' => $newExpiry,
+            'auto_renew' => true,
+            'order_id' => 'GPA.RENEWAL-001',
+            'acknowledged' => true,
+        ]);
+        $this->app->instance(GoogleIAPService::class, $mockGoogle);
+
+        $rtdn = [
+            'version' => '1.0',
+            'packageName' => 'com.lgbtqia',
+            'eventTimeMillis' => (string) now()->getTimestampMs(),
+            'subscriptionNotification' => [
+                'version' => '1.0',
+                'notificationType' => 2, // SUBSCRIPTION_RENEWED
+                'purchaseToken' => 'support_webhook_token_123',
+                'subscriptionId' => 'pm_support_monthly_5',
+            ],
+        ];
+
+        $response = $this->postJson('/api/webhooks/google-play', [
+            'message' => [
+                'data' => base64_encode(json_encode($rtdn)),
+            ],
+        ]);
+
+        $response->assertOk();
+
+        $support->refresh();
+        $this->assertEquals('ACTIVE', $support->status);
+        $this->assertTrue($support->auto_renew);
+        $this->assertEquals($newExpiry->format('Y-m-d'), $support->expires_at->format('Y-m-d'));
+
+        $tx = Transaction::where('user_id', $user->id)->where('transaction_id', 'GPA.RENEWAL-001')->first();
+        $this->assertNotNull($tx);
+        $this->assertEquals('support_monthly', $tx->payment_type);
+        $this->assertEquals(5.00, (float) $tx->amount);
+    }
 }

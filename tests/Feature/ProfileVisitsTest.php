@@ -38,7 +38,7 @@ class ProfileVisitsTest extends TestCase
         $user = User::factory()->create(['hide_my_visits' => false]);
 
         $response = $this->actingAs($user, 'api')->postJson('/api/toggle-hide-visits', [
-            'hide_my_visits' => 1
+            'status' => 1
         ]);
 
         $response->assertStatus(200);
@@ -50,15 +50,26 @@ class ProfileVisitsTest extends TestCase
             'id' => $user->id,
             'hide_my_visits' => true
         ]);
+
+        // Set back to 0 (show visits)
+        $this->actingAs($user, 'api')->postJson('/api/toggle-hide-visits', [
+            'status' => 0
+        ])->assertStatus(200);
+
+        $this->assertDatabaseHas('users', [
+            'id' => $user->id,
+            'hide_my_visits' => false
+        ]);
     }
 
 
 
     public function test_user_can_get_visitors()
     {
-        $visited = User::factory()->create(['hide_my_visits' => 1]);
-        $visitor1 = User::factory()->create(['hide_my_visits' => 1]);
-        $visitor2 = User::factory()->create(['hide_my_visits' => 1]);
+        $visited = User::factory()->create(['hide_my_visits' => 0]);
+        $visitor1 = User::factory()->create(['hide_my_visits' => 0]);
+        $visitor2 = User::factory()->create(['hide_my_visits' => 0]);
+        $hiddenVisitor = User::factory()->create(['hide_my_visits' => 1]);
 
         VisitorHistory::create([
             'visitor_id' => $visitor1->id,
@@ -67,6 +78,11 @@ class ProfileVisitsTest extends TestCase
 
         VisitorHistory::create([
             'visitor_id' => $visitor2->id,
+            'visited_id' => $visited->id
+        ]);
+
+        VisitorHistory::create([
+            'visitor_id' => $hiddenVisitor->id,
             'visited_id' => $visited->id
         ]);
 
@@ -80,5 +96,11 @@ class ProfileVisitsTest extends TestCase
                 'data'
             ]
         ]);
+        $this->assertCount(2, $response->json('data.data'));
+
+        // When visited user turns hide_my_visits = 1 (hide), visitors list is blocked
+        $visited->update(['hide_my_visits' => 1]);
+        $this->actingAs($visited, 'api')->getJson('/api/profile/visitors')
+            ->assertStatus(400);
     }
 }

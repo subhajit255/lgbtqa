@@ -83,8 +83,8 @@ class VisitorHistoryApiController extends BaseController
             return $this->responseJson(false, 401, "Unauthorized", []);
         }
 
-        if ($user->hide_my_visits == 0) {
-            return $this->responseJson(false, 400, "Turn on visitor history to see who visited you", []);
+        if ($user->hide_my_visits == 1) {
+            return $this->responseJson(false, 400, "Turn off hide visits (status=0) to see who visited you", []);
         }
 
         // 30 days limit
@@ -94,8 +94,8 @@ class VisitorHistoryApiController extends BaseController
             ->where('visited_id', $user->id)
             ->where('created_at', '>=', $dateLimit)
             ->whereHas('visitor', function ($query) {
-                // Ensure the visitor also has hide_my_visits ON (reciprocal rule)
-                $query->where('hide_my_visits', 1);
+                // Ensure the visitor also has hide_my_visits OFF (0 = show)
+                $query->where('hide_my_visits', 0);
             })
             ->orderBy('created_at', 'desc')
             ->paginate(20);

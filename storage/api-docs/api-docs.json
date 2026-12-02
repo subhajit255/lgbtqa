@@ -8051,7 +8051,7 @@
                     {
                         "name": "status",
                         "in": "query",
-                        "description": "0 to turn off, 1 to turn on",
+                        "description": "0 to show visits (turn off hide_my_visits), 1 to hide visits (turn on hide_my_visits)",
                         "required": true,
                         "schema": {
                             "type": "integer",
