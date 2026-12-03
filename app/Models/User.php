@@ -195,6 +195,11 @@ class User extends Authenticatable
         return $this->hasMany(UserSubscription::class);
     }
 
+    public function voluntarySupports()
+    {
+        return $this->hasMany(VoluntarySupport::class);
+    }
+
     public function activeSubscription()
     {
         return $this->hasOne(UserSubscription::class)

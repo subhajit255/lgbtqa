@@ -57,6 +57,16 @@ class ProfileResource extends JsonResource
             $isGhostMode = (bool) ($this->userLocation()->value('ghost_mode') ?? false);
         }
 
+        // Voluntary support status (active ONE_TIME or unexpired MONTHLY)
+        $isSupporter = $this->relationLoaded('voluntarySupports')
+            ? $this->voluntarySupports->contains(fn ($s) => $s->status === 'ACTIVE' && ($s->expires_at === null || $s->expires_at->isFuture()))
+            : $this->voluntarySupports()
+                ->where('status', 'ACTIVE')
+                ->where(function ($q) {
+                    $q->whereNull('expires_at')->orWhere('expires_at', '>', now());
+                })
+                ->exists();
+
         return [
             'id' => $this->id,
             'uuid' => $this->uuid,
@@ -73,6 +83,7 @@ class ProfileResource extends JsonResource
             'is_online' => (bool)$this->is_online,
             'last_seen_at' => $this->last_seen_at,
             'is_ghost_mode' => (bool)$isGhostMode,
+            'is_supporter' => (bool)$isSupporter,
             'pause_notifications' => (bool)$this->pause_notifications,
             'created_at' => $this->created_at,
 

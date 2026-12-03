@@ -295,4 +295,47 @@ class VoluntarySupportIapTest extends TestCase
         $this->assertEquals('support_monthly', $tx->payment_type);
         $this->assertEquals(5.00, (float) $tx->amount);
     }
+
+    public function test_profile_response_includes_is_supporter_true_after_support_purchase(): void
+    {
+        $user = User::factory()->create();
+        Passport::actingAs($user);
+
+        // 1. Before purchase: is_supporter = false
+        $before = $this->postJson('/api/get/profile');
+        $before->assertOk();
+        $before->assertJsonPath('data.is_supporter', false);
+
+        // 2. Buy voluntary support
+        $mockGoogle = Mockery::mock(GoogleIAPService::class);
+        $mockGoogle->shouldReceive('getOneTimeProduct')->andThrow(new \Exception('Sandbox'));
+        $mockGoogle->shouldReceive('acknowledgeProduct')->andReturnNull();
+        $this->app->instance(GoogleIAPService::class, $mockGoogle);
+
+        $this->postJson('/api/support/verify-receipt', [
+            'plan_name' => 'Support One-Time 10',
+            'type' => 'ONE_TIME',
+            'payment_response' => [
+                'id' => 'GPA.PROFILE-CHECK-1',
+                'productId' => 'pm_support_one_time_10',
+                'purchaseToken' => 'profile_check_token_1',
+                'platform' => 'android',
+            ],
+        ])->assertOk();
+
+        // 3. After purchase: is_supporter = true
+        $after = $this->postJson('/api/get/profile');
+        $after->assertOk();
+        $after->assertJsonPath('data.is_supporter', true);
+
+        // 4. If support is expired, is_supporter returns false
+        VoluntarySupport::where('user_id', $user->id)->update([
+            'status' => 'EXPIRED',
+            'expires_at' => now()->subDay(),
+        ]);
+
+        $expired = $this->postJson('/api/get/profile');
+        $expired->assertOk();
+        $expired->assertJsonPath('data.is_supporter', false);
+    }
 }
