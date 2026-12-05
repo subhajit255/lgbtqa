@@ -14,6 +14,7 @@ class GoogleIAPService
     {
         $package = config('services.google_play.package_name');
         $credentials = config('services.google_play.credentials');
+
         $this->package = (string) $package;
 
         if (empty($package)) {
@@ -21,8 +22,7 @@ class GoogleIAPService
         }
 
         if (!class_exists(\Google\Client::class)) {
-            Log::warning('[GoogleIAPService] Google API client library (google/apiclient) is not installed on this server.');
-            $this->api = null;
+            Log::warning('[GoogleIAPService] Google API client library is not installed.');
             return;
         }
 
@@ -36,60 +36,96 @@ class GoogleIAPService
             } elseif (is_string($credentials) && ($json = json_decode($credentials, true))) {
                 $client->setAuthConfig($json);
             } else {
-                Log::warning('[GoogleIAPService] Google Play credentials file not found at: ' . (is_string($credentials) ? $credentials : 'unknown'));
+                Log::warning('[GoogleIAPService] Google Play credentials are missing or invalid.');
+                return;
             }
 
-            if (class_exists(\Google\Service\AndroidPublisher::class)) {
-                $client->addScope(\Google\Service\AndroidPublisher::ANDROIDPUBLISHER);
-                $this->api = new \Google\Service\AndroidPublisher($client);
+            if (!class_exists(\Google\Service\AndroidPublisher::class)) {
+                Log::warning('[GoogleIAPService] Android Publisher service class is unavailable.');
+                return;
             }
+
+            $client->addScope(\Google\Service\AndroidPublisher::ANDROIDPUBLISHER);
+
+            $this->api = new \Google\Service\AndroidPublisher($client);
         } catch (\Throwable $e) {
-            Log::warning('[GoogleIAPService] Failed to initialize Google API client: ' . $e->getMessage());
+            Log::error('[GoogleIAPService] Client initialization failed.', [
+                'error' => $e->getMessage(),
+            ]);
+
             $this->api = null;
         }
     }
 
     /**
-     * Fetch subscription details from Google Play subscriptionsv2 API.
-     *
-     * @param string $token Purchase token from Google Play Billing
-     * @return array
-     * @throws \Exception
+     * Fetch authoritative subscription details from Google Play.
      */
     public function getSubscription(string $token): array
     {
         if (!$this->api) {
-            throw new \Exception('Google Play API client is not configured or not installed on this server.');
+            throw new \RuntimeException(
+                'Google Play API client is not configured or installed.'
+            );
         }
 
-        $sub = $this->api->purchases_subscriptionsv2->get($this->package, $token);
-        $items = $sub->getLineItems();
+        if (empty($this->package)) {
+            throw new \RuntimeException(
+                'Google Play package name is not configured.'
+            );
+        }
+
+        if (empty($token)) {
+            throw new \InvalidArgumentException('Purchase token is required.');
+        }
+
+        // Google Play Developer API: subscriptionsv2.get
+        $sub = $this->api->purchases_subscriptionsv2->get(
+            $this->package,
+            $token
+        );
+
+        $items = $sub->getLineItems() ?? [];
         $item = $items[0] ?? null;
 
         if (!$item) {
-            throw new \Exception('No line items in Google subscriptionsv2 response');
+            throw new \RuntimeException(
+                'No line items found in Google Play subscription response.'
+            );
         }
 
         $expiryTime = $item->getExpiryTime();
         $startTime = $sub->getStartTime();
 
+        $autoRenewingPlan = $item->getAutoRenewingPlan();
+
         return [
-            'product_id'   => $item->getProductId(),
-            'state'        => $sub->getSubscriptionState(),
-            'starts_at'    => $startTime ? Carbon::parse($startTime) : now(),
-            'expires_at'   => $expiryTime ? Carbon::parse($expiryTime) : null,
-            'auto_renew'   => (bool) ($item->getAutoRenewingPlan()?->getAutoRenewEnabled() ?? false),
-            'order_id'     => $sub->getLatestOrderId() ?: $token,
-            'acknowledged' => $sub->getAcknowledgementState() === 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED',
+            'product_id' => $item->getProductId(),
+
+            'state' => $sub->getSubscriptionState(),
+
+            'starts_at' => $startTime
+                ? Carbon::parse($startTime)
+                : null,
+
+            'expires_at' => $expiryTime
+                ? Carbon::parse($expiryTime)
+                : null,
+
+            'auto_renew' => (bool) (
+                $autoRenewingPlan?->getAutoRenewEnabled() ?? false
+            ),
+
+            // Never use purchase token as a renewal transaction ID.
+            'order_id' => $sub->getLatestOrderId() ?: null,
+
+            'acknowledged' =>
+            $sub->getAcknowledgementState()
+                === 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED',
         ];
     }
 
     /**
      * Acknowledge a subscription purchase.
-     *
-     * @param string $productId
-     * @param string $token
-     * @return void
      */
     public function acknowledgeSubscription(string $productId, string $token): void
     {
@@ -97,9 +133,12 @@ class GoogleIAPService
             return;
         }
 
-        if (class_exists(\Google\Service\AndroidPublisher\SubscriptionPurchasesAcknowledgeRequest::class)) {
+        if (class_exists(
+            \Google\Service\AndroidPublisher\SubscriptionPurchasesAcknowledgeRequest::class
+        )) {
             try {
                 $request = new \Google\Service\AndroidPublisher\SubscriptionPurchasesAcknowledgeRequest();
+
                 $this->api->purchases_subscriptions->acknowledge(
                     $this->package,
                     $productId,
@@ -107,42 +146,51 @@ class GoogleIAPService
                     $request
                 );
             } catch (\Throwable $e) {
-                Log::warning('[GoogleIAPService] Acknowledge subscription notice: ' . $e->getMessage());
+                Log::warning('[GoogleIAPService] Subscription acknowledgement failed.', [
+                    'error' => $e->getMessage(),
+                ]);
             }
         }
     }
 
     /**
-     * Fetch one-time in-app product purchase (e.g., support or consumable add-on).
-     *
-     * @param string $productId
-     * @param string $token
-     * @return array
+     * Fetch one-time in-app product purchase.
      */
     public function getOneTimeProduct(string $productId, string $token): array
     {
         if (!$this->api) {
-            throw new \Exception('Google Play API client is not configured or not installed on this server.');
+            throw new \RuntimeException(
+                'Google Play API client is not configured or installed.'
+            );
         }
 
-        $purchase = $this->api->purchases_products->get($this->package, $productId, $token);
+        $purchase = $this->api->purchases_products->get(
+            $this->package,
+            $productId,
+            $token
+        );
 
         return [
-            'product_id'           => $productId,
-            'purchase_state'       => $purchase->getPurchaseState(), // 0 = Purchased, 1 = Canceled, 2 = Pending
-            'consumption_state'    => $purchase->getConsumptionState(), // 0 = Yet to be consumed, 1 = Consumed
-            'order_id'             => $purchase->getOrderId() ?: $token,
-            'purchase_time'        => $purchase->getPurchaseTimeMillis() ? Carbon::createFromTimestampMs($purchase->getPurchaseTimeMillis()) : now(),
-            'acknowledged'         => $purchase->getAcknowledgementState() == 1,
+            'product_id' => $productId,
+
+            'purchase_state' => $purchase->getPurchaseState(),
+
+            'consumption_state' => $purchase->getConsumptionState(),
+
+            'order_id' => $purchase->getOrderId() ?: $token,
+
+            'purchase_time' => $purchase->getPurchaseTimeMillis()
+                ? Carbon::createFromTimestampMs(
+                    $purchase->getPurchaseTimeMillis()
+                )
+                : now(),
+
+            'acknowledged' => $purchase->getAcknowledgementState() == 1,
         ];
     }
 
     /**
      * Acknowledge a one-time product purchase.
-     *
-     * @param string $productId
-     * @param string $token
-     * @return void
      */
     public function acknowledgeProduct(string $productId, string $token): void
     {
@@ -150,9 +198,12 @@ class GoogleIAPService
             return;
         }
 
-        if (class_exists(\Google\Service\AndroidPublisher\ProductPurchasesAcknowledgeRequest::class)) {
+        if (class_exists(
+            \Google\Service\AndroidPublisher\ProductPurchasesAcknowledgeRequest::class
+        )) {
             try {
                 $request = new \Google\Service\AndroidPublisher\ProductPurchasesAcknowledgeRequest();
+
                 $this->api->purchases_products->acknowledge(
                     $this->package,
                     $productId,
@@ -160,28 +211,36 @@ class GoogleIAPService
                     $request
                 );
             } catch (\Throwable $e) {
-                Log::warning('[GoogleIAPService] Acknowledge product notice: ' . $e->getMessage());
+                Log::warning('[GoogleIAPService] Product acknowledgement failed.', [
+                    'error' => $e->getMessage(),
+                ]);
             }
         }
     }
 
     /**
      * Map Google subscription state to application status enum.
-     * null indicates purchase is not in an active/paid state.
-     *
-     * @param string $state
-     * @return string|null
      */
     public static function mapStatus(string $state): ?string
     {
         return match ($state) {
-            'SUBSCRIPTION_STATE_ACTIVE'          => 'ACTIVE',
-            'SUBSCRIPTION_STATE_CANCELED'        => 'CANCELLED', // Still valid until expires_at
-            'SUBSCRIPTION_STATE_IN_GRACE_PERIOD' => 'GRACE_PERIOD',
+            'SUBSCRIPTION_STATE_ACTIVE' =>
+            'ACTIVE',
+
+            'SUBSCRIPTION_STATE_CANCELED' =>
+            'CANCELLED',
+
+            'SUBSCRIPTION_STATE_IN_GRACE_PERIOD' =>
+            'GRACE_PERIOD',
+
             'SUBSCRIPTION_STATE_ON_HOLD',
-            'SUBSCRIPTION_STATE_PAUSED'          => 'PAUSED',
-            'SUBSCRIPTION_STATE_EXPIRED'         => 'EXPIRED',
-            default                              => null, // SUBSCRIPTION_STATE_PENDING, SUBSCRIPTION_STATE_UNSPECIFIED
+            'SUBSCRIPTION_STATE_PAUSED' =>
+            'PAUSED',
+
+            'SUBSCRIPTION_STATE_EXPIRED' =>
+            'EXPIRED',
+
+            default => null,
         };
     }
 }

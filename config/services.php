@@ -47,7 +47,16 @@ return [
 
     'google_play' => [
         'package_name' => env('GOOGLE_PLAY_PACKAGE_NAME'),
-        'credentials'  => env('GOOGLE_PLAY_CREDENTIALS', storage_path('app/google-service-account.json')),
+        'credentials'  => env(
+            'GOOGLE_PLAY_CREDENTIALS',
+            storage_path('app/google-service-account.json')
+        ),
+
+        'pubsub_audience' => env('GOOGLE_PUBSUB_AUDIENCE'),
+
+        'pubsub_service_account_email' => env(
+            'GOOGLE_PUBSUB_SERVICE_ACCOUNT_EMAIL'
+        ),
     ],
 
     'apple_storekit' => [

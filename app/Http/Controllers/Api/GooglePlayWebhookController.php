@@ -8,227 +8,479 @@ use App\Models\UserSubscription;
 use App\Models\VoluntarySupport;
 use App\Services\GoogleIAPService;
 use App\Traits\PaymentCoreTrait;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
 class GooglePlayWebhookController extends Controller
 {
     use PaymentCoreTrait;
-    /**
-     * Handle Google Play Real-Time Developer Notifications (RTDN via Google Cloud Pub/Sub).
-     *
-     * @param Request $request
-     * @param GoogleIAPService $google
-     * @return \Illuminate\Http\Response
-     */
-    public function handle(Request $request, GoogleIAPService $google)
-    {
-        $content = $request->getContent();
-        $payload = json_decode($content, true);
 
-        if (!$payload || !isset($payload['message']['data'])) {
-            Log::warning('[GOOGLE_WEBHOOK] Received invalid or empty Pub/Sub message.');
-            return response('Bad Request: Invalid Pub/Sub payload', 400);
+    /**
+     * Handle Google Play RTDN notifications through Pub/Sub.
+     */
+    public function handle_v1(Request $request, GoogleIAPService $google)
+    {
+        // 1. Validate Pub/Sub envelope.
+        $payload = json_decode($request->getContent(), true);
+
+        if (
+            !is_array($payload) ||
+            empty($payload['message']['data'])
+        ) {
+            Log::warning('[GOOGLE_WEBHOOK] Invalid Pub/Sub payload.');
+
+            return response('Invalid Pub/Sub payload', 400);
         }
 
-        $decodedData = base64_decode($payload['message']['data']);
+        // 2. Decode RTDN message.
+        $decodedData = base64_decode(
+            $payload['message']['data'],
+            true
+        );
+
+        if ($decodedData === false) {
+            Log::warning('[GOOGLE_WEBHOOK] Invalid base64 message.');
+
+            return response('Invalid message data', 400);
+        }
+
         $rtdn = json_decode($decodedData, true);
 
-        if (!$rtdn) {
-            Log::warning('[GOOGLE_WEBHOOK] Failed to decode base64 RTDN payload.');
-            return response('Bad Request: Invalid data', 400);
+        if (!is_array($rtdn)) {
+            Log::warning('[GOOGLE_WEBHOOK] Invalid RTDN JSON.');
+
+            return response('Invalid RTDN JSON', 400);
         }
 
-        Log::info('[GOOGLE_WEBHOOK] Notification received', [
-            'package'     => $rtdn['packageName'] ?? null,
-            'has_sub'     => isset($rtdn['subscriptionNotification']),
-            'has_test'    => isset($rtdn['testNotification']),
+        // 3. Validate package name.
+        $expectedPackage = config('services.google_play.package_name');
+        $receivedPackage = $rtdn['packageName'] ?? null;
+
+        if (
+            empty($expectedPackage) ||
+            empty($receivedPackage) ||
+            $expectedPackage !== $receivedPackage
+        ) {
+            Log::warning('[GOOGLE_WEBHOOK] Package name mismatch.', [
+                'received_package' => $receivedPackage,
+            ]);
+
+            return response('Package name mismatch', 400);
+        }
+
+        Log::info('[GOOGLE_WEBHOOK] Notification received.', [
+            'package' => $receivedPackage,
+            'has_subscription' => isset($rtdn['subscriptionNotification']),
+            'has_test' => isset($rtdn['testNotification']),
         ]);
 
-        // 1. Handle Test Notification from Google Play Console
+        // 4. Handle Google Play test notification.
         if (isset($rtdn['testNotification'])) {
-            Log::info('[GOOGLE_WEBHOOK] Handled Test Notification successfully.');
-            return response('Test Notification Handled', 200);
+            Log::info('[GOOGLE_WEBHOOK] Test notification received.');
+
+            return response('Test notification handled', 200);
         }
 
-        // 2. Handle Subscription Notifications
-        if (isset($rtdn['subscriptionNotification'])) {
-            $subNotification = $rtdn['subscriptionNotification'];
-            $notificationType = (int) ($subNotification['notificationType'] ?? 0);
-            $purchaseToken    = $subNotification['purchaseToken'] ?? null;
-            $subscriptionId   = $subNotification['subscriptionId'] ?? null;
+        // 5. Ignore notification types not handled by this subscription flow.
+        if (!isset($rtdn['subscriptionNotification'])) {
+            Log::info('[GOOGLE_WEBHOOK] No subscription notification to process.');
 
-            if (!$purchaseToken) {
-                return response('Missing purchase token', 200);
+            return response('Notification acknowledged', 200);
+        }
+
+        $notification = $rtdn['subscriptionNotification'];
+
+        $notificationType = (int) (
+            $notification['notificationType'] ?? 0
+        );
+
+        $purchaseToken = $notification['purchaseToken'] ?? null;
+
+        if (empty($purchaseToken)) {
+            Log::warning('[GOOGLE_WEBHOOK] Missing purchase token.');
+
+            return response('Missing purchase token', 400);
+        }
+
+        // 6. Find the existing purchase.
+        $userSub = UserSubscription::where(
+            'purchase_token',
+            $purchaseToken
+        )->first();
+
+        $volSupport = null;
+
+        if (!$userSub) {
+            $volSupport = VoluntarySupport::where(
+                'purchase_token',
+                $purchaseToken
+            )->first();
+        }
+
+        if (!$userSub && !$volSupport) {
+            // Acknowledge unknown tokens to avoid endless Pub/Sub retries.
+            Log::warning('[GOOGLE_WEBHOOK] No matching local purchase found.');
+
+            return response('Purchase not found', 200);
+        }
+
+        // 7. Fetch authoritative subscription details from Google.
+        try {
+            $remoteData = $google->getSubscription($purchaseToken);
+        } catch (\Throwable $e) {
+            Log::error('[GOOGLE_WEBHOOK] Google subscription lookup failed.', [
+                'notification_type' => $notificationType,
+                'error' => $e->getMessage(),
+            ]);
+
+            // Non-2xx response tells Pub/Sub to retry.
+            return response('Google subscription lookup failed', 500);
+        }
+
+        $remoteStatus = GoogleIAPService::mapStatus(
+            $remoteData['state'] ?? ''
+        );
+
+        /*
+         * 8. Process normal user subscriptions.
+         */
+        if ($userSub) {
+            $updatePayload = [];
+
+            if (array_key_exists('auto_renew', $remoteData)) {
+                $updatePayload['auto_renew'] = $remoteData['auto_renew'];
             }
 
-            $userSub = UserSubscription::where('purchase_token', $purchaseToken)->first();
-            $volSupport = !$userSub
-                ? VoluntarySupport::where('purchase_token', $purchaseToken)->first()
-                : null;
-
-            // Fetch authoritative current state from Google subscriptionsv2 API
-            try {
-                $remoteData = $google->getSubscription($purchaseToken);
-                $remoteStatus = GoogleIAPService::mapStatus($remoteData['state']);
-            } catch (\Throwable $e) {
-                Log::error('[GOOGLE_WEBHOOK] Failed to query Google for subscription state: ' . $e->getMessage());
-                $remoteData = null;
-                $remoteStatus = null;
+            if (!empty($remoteData['expires_at'])) {
+                $updatePayload['expires_at'] = $remoteData['expires_at'];
             }
 
-            if ($userSub) {
-                $updatePayload = [];
+            // Do not directly apply CANCELLED here.
+            // Google reports CANCELED when auto-renew is disabled,
+            // even though the user may still have paid access.
+            if (
+                $remoteStatus &&
+                $remoteStatus !== 'CANCELLED'
+            ) {
+                $updatePayload['status'] = $remoteStatus;
+            }
 
-                if ($remoteData) {
-                    $updatePayload['auto_renew'] = $remoteData['auto_renew'];
-                    if ($remoteData['expires_at']) {
-                        $updatePayload['expires_at'] = $remoteData['expires_at'];
-                    }
-                    if ($remoteStatus) {
-                        $updatePayload['status'] = $remoteStatus;
-                    }
-                }
+            switch ($notificationType) {
+                case 1: // SUBSCRIPTION_RECOVERED
+                case 2: // SUBSCRIPTION_RENEWED
+                case 7: // SUBSCRIPTION_RESTARTED
 
-                switch ($notificationType) {
-                    case 1: // SUBSCRIPTION_RECOVERED
-                    case 2: // SUBSCRIPTION_RENEWED
-                    case 7: // SUBSCRIPTION_RESTARTED
-                        $updatePayload['status'] = 'ACTIVE';
-                        if (empty($updatePayload['expires_at'])) {
-                            $base = $userSub->expires_at && $userSub->expires_at->isFuture() ? $userSub->expires_at : now();
-                            $updatePayload['expires_at'] = $base->copy()->addMonth();
-                        }
-                        break;
+                    $updatePayload['status'] = 'ACTIVE';
+                    break;
 
-                    case 3: // SUBSCRIPTION_CANCELED (user cancelled auto-renew, remains active until expires_at)
-                        $updatePayload['auto_renew'] = false;
-                        break;
+                case 3: // SUBSCRIPTION_CANCELED
 
-                    case 5:  // SUBSCRIPTION_ON_HOLD
-                    case 10: // SUBSCRIPTION_PAUSED
-                        $updatePayload['status'] = 'PAUSED';
-                        break;
+                    $updatePayload['auto_renew'] = false;
 
-                    case 6: // SUBSCRIPTION_IN_GRACE_PERIOD
-                        $updatePayload['status'] = 'GRACE_PERIOD';
-                        break;
-
-                    case 12: // SUBSCRIPTION_REVOKED
-                        $updatePayload['status'] = 'CANCELLED';
-                        $updatePayload['expires_at'] = now();
-                        break;
-
-                    case 13: // SUBSCRIPTION_EXPIRED
+                    // Preserve paid access until the actual expiry date.
+                    if (
+                        !empty($remoteData['expires_at']) &&
+                        $remoteData['expires_at']->isPast()
+                    ) {
                         $updatePayload['status'] = 'EXPIRED';
-                        break;
-                }
-
-                $userSub->update($updatePayload);
-
-                if ($notificationType === 2 && ($user = User::find($userSub->user_id))) {
-                    $plan = $userSub->plan;
-                    $orderId = $remoteData['order_id'] ?? ('GPA-RENEW-' . $userSub->id . '-' . now()->timestamp);
-                    $this->logTransaction(
-                        $user,
-                        $orderId,
-                        'google',
-                        'subscription',
-                        $plan?->price ?? 0,
-                        strtolower((string) ($plan?->currency ?? 'chf')),
-                        'completed',
-                        ($plan?->name ?? 'Subscription') . ' Google Renewal',
-                        $orderId,
-                        null,
-                        $rtdn
-                    );
-                }
-
-                Log::info('[GOOGLE_WEBHOOK] Subscription updated', [
-                    'id'               => $userSub->id,
-                    'user_id'          => $userSub->user_id,
-                    'notificationType' => $notificationType,
-                    'status'           => $userSub->status,
-                    'expires_at'       => $userSub->expires_at,
-                ]);
-            } elseif ($volSupport) {
-                $supportUpdate = [];
-
-                if ($remoteData) {
-                    $supportUpdate['auto_renew'] = $remoteData['auto_renew'];
-                    if (!empty($remoteData['expires_at'])) {
-                        $supportUpdate['expires_at'] = $remoteData['expires_at'];
                     }
-                    if ($remoteStatus && in_array($remoteStatus, ['ACTIVE', 'CANCELLED', 'EXPIRED'], true)) {
-                        $supportUpdate['status'] = $remoteStatus;
-                    }
-                }
 
-                switch ($notificationType) {
-                    case 1: // SUBSCRIPTION_RECOVERED
-                    case 2: // SUBSCRIPTION_RENEWED
-                    case 7: // SUBSCRIPTION_RESTARTED
-                        $supportUpdate['status'] = 'ACTIVE';
-                        $supportUpdate['auto_renew'] = true;
-                        if (empty($supportUpdate['expires_at'])) {
-                            $base = $volSupport->expires_at && $volSupport->expires_at->isFuture()
-                                ? $volSupport->expires_at
-                                : now();
-                            $supportUpdate['expires_at'] = $base->copy()->addMonth();
-                        }
-                        break;
+                    break;
 
-                    case 3: // SUBSCRIPTION_CANCELED
-                        $supportUpdate['auto_renew'] = false;
-                        break;
+                case 5: // SUBSCRIPTION_ON_HOLD
+                case 10: // SUBSCRIPTION_PAUSED
 
-                    case 12: // SUBSCRIPTION_REVOKED
-                        $supportUpdate['status'] = 'REFUNDED';
-                        $supportUpdate['auto_renew'] = false;
-                        $supportUpdate['expires_at'] = now();
-                        break;
+                    $updatePayload['status'] = 'PAUSED';
+                    break;
 
-                    case 13: // SUBSCRIPTION_EXPIRED
-                        $supportUpdate['status'] = 'EXPIRED';
-                        $supportUpdate['auto_renew'] = false;
-                        break;
-                }
+                case 6: // SUBSCRIPTION_IN_GRACE_PERIOD
 
-                $volSupport->update($supportUpdate);
+                    $updatePayload['status'] = 'GRACE_PERIOD';
+                    break;
 
-                if ($notificationType === 2 && ($user = User::find($volSupport->user_id))) {
-                    $orderId = $remoteData['order_id'] ?? ('SUP-RENEW-' . $volSupport->id . '-' . now()->timestamp);
-                    $this->logTransaction(
-                        $user,
-                        $orderId,
-                        'google',
-                        'support_monthly',
-                        $volSupport->amount,
-                        strtolower((string) $volSupport->currency),
-                        'completed',
-                        ($volSupport->plan_name ?: 'Monthly Voluntary Support') . ' Renewal',
-                        $orderId,
-                        null,
-                        $rtdn
-                    );
-                }
+                case 12: // SUBSCRIPTION_REVOKED
 
-                Log::info('[GOOGLE_WEBHOOK] VoluntarySupport updated', [
-                    'id'               => $volSupport->id,
-                    'user_id'          => $volSupport->user_id,
-                    'notificationType' => $notificationType,
-                    'status'           => $volSupport->status,
-                    'expires_at'       => $volSupport->expires_at,
-                ]);
-            } else {
-                Log::warning('[GOOGLE_WEBHOOK] No local subscription or voluntary support found for purchaseToken', [
-                    'purchaseToken' => $purchaseToken,
-                ]);
+                    $updatePayload['status'] = 'CANCELLED';
+                    $updatePayload['auto_renew'] = false;
+                    $updatePayload['expires_at'] = now();
+                    break;
+
+                case 13: // SUBSCRIPTION_EXPIRED
+
+                    $updatePayload['status'] = 'EXPIRED';
+                    $updatePayload['auto_renew'] = false;
+                    break;
             }
+
+            $userSub->update($updatePayload);
+            $userSub->refresh();
+
+            // 9. Record renewal transaction only with a real Google order ID.
+            if ($notificationType === 2) {
+                $orderId = $remoteData['order_id'] ?? null;
+
+                if (empty($orderId)) {
+                    Log::warning(
+                        '[GOOGLE_WEBHOOK] Renewal received without Google order ID.',
+                        [
+                            'subscription_id' => $userSub->id,
+                        ]
+                    );
+                } else {
+                    $user = User::find($userSub->user_id);
+
+                    if ($user) {
+                        $plan = $userSub->plan;
+
+                        $this->logTransaction(
+                            $user,
+                            $orderId,
+                            'google',
+                            'subscription',
+                            $plan?->price ?? 0,
+                            strtolower((string) ($plan?->currency ?? 'chf')),
+                            'completed',
+                            ($plan?->name ?? 'Subscription') . ' Google Renewal',
+                            $orderId,
+                            null,
+                            $rtdn
+                        );
+                    }
+                }
+            }
+
+            Log::info('[GOOGLE_WEBHOOK] User subscription processed.', [
+                'subscription_id' => $userSub->id,
+                'user_id' => $userSub->user_id,
+                'notification_type' => $notificationType,
+                'status' => $userSub->status,
+                'expires_at' => $userSub->expires_at,
+            ]);
+
+            return response('Webhook handled', 200);
         }
 
-        // Return 200 HTTP code so Google Cloud Pub/Sub acknowledges the message
-        return response('Webhook Handled', 200);
+        /*
+         * 10. Process monthly voluntary support subscriptions.
+         *
+         * Important: voluntary_supports.status does not support
+         * PAUSED or GRACE_PERIOD, so those values are never written.
+         */
+        if ($volSupport) {
+            $supportUpdate = [];
+
+            if (array_key_exists('auto_renew', $remoteData)) {
+                $supportUpdate['auto_renew'] = $remoteData['auto_renew'];
+            }
+
+            if (!empty($remoteData['expires_at'])) {
+                $supportUpdate['expires_at'] = $remoteData['expires_at'];
+            }
+
+            // Apply only statuses supported by voluntary_supports.
+            if (
+                in_array(
+                    $remoteStatus,
+                    ['ACTIVE', 'CANCELLED', 'EXPIRED', 'REFUNDED'],
+                    true
+                )
+            ) {
+                $supportUpdate['status'] = $remoteStatus;
+            }
+
+            switch ($notificationType) {
+                case 1: // SUBSCRIPTION_RECOVERED
+                case 2: // SUBSCRIPTION_RENEWED
+                case 7: // SUBSCRIPTION_RESTARTED
+
+                    $supportUpdate['status'] = 'ACTIVE';
+                    $supportUpdate['auto_renew'] = true;
+                    break;
+
+                case 3: // SUBSCRIPTION_CANCELED
+
+                    $supportUpdate['auto_renew'] = false;
+
+                    // Do not remove the current paid support period.
+                    if (
+                        !empty($remoteData['expires_at']) &&
+                        $remoteData['expires_at']->isPast()
+                    ) {
+                        $supportUpdate['status'] = 'EXPIRED';
+                    }
+
+                    break;
+
+                case 5: // SUBSCRIPTION_ON_HOLD
+                case 6: // SUBSCRIPTION_IN_GRACE_PERIOD
+                case 10: // SUBSCRIPTION_PAUSED
+
+                    // This table has no PAUSED or GRACE_PERIOD enum.
+                    // Preserve the existing status instead of writing
+                    // an invalid database enum value.
+                    Log::info(
+                        '[GOOGLE_WEBHOOK] Support subscription lifecycle event received.',
+                        [
+                            'support_id' => $volSupport->id,
+                            'notification_type' => $notificationType,
+                        ]
+                    );
+
+                    break;
+
+                case 12: // SUBSCRIPTION_REVOKED
+
+                    $supportUpdate['status'] = 'REFUNDED';
+                    $supportUpdate['auto_renew'] = false;
+                    $supportUpdate['expires_at'] = now();
+                    break;
+
+                case 13: // SUBSCRIPTION_EXPIRED
+
+                    $supportUpdate['status'] = 'EXPIRED';
+                    $supportUpdate['auto_renew'] = false;
+                    break;
+            }
+
+            $volSupport->update($supportUpdate);
+            $volSupport->refresh();
+
+            // 11. Record renewal using Google's actual order ID.
+            if ($notificationType === 2) {
+                $orderId = $remoteData['order_id'] ?? null;
+
+                if (empty($orderId)) {
+                    Log::warning(
+                        '[GOOGLE_WEBHOOK] Support renewal received without Google order ID.',
+                        [
+                            'support_id' => $volSupport->id,
+                        ]
+                    );
+                } else {
+                    $user = User::find($volSupport->user_id);
+
+                    if ($user) {
+                        $this->logTransaction(
+                            $user,
+                            $orderId,
+                            'google',
+                            'support_monthly',
+                            $volSupport->amount,
+                            strtolower((string) $volSupport->currency),
+                            'completed',
+                            ($volSupport->plan_name ?: 'Monthly Voluntary Support') . ' Renewal',
+                            $orderId,
+                            null,
+                            $rtdn
+                        );
+                    }
+                }
+            }
+
+            Log::info('[GOOGLE_WEBHOOK] Voluntary support processed.', [
+                'support_id' => $volSupport->id,
+                'user_id' => $volSupport->user_id,
+                'notification_type' => $notificationType,
+                'status' => $volSupport->status,
+                'expires_at' => $volSupport->expires_at,
+            ]);
+        }
+
+        return response('Webhook handled', 200);
+    }
+    public function handle(Request $request, GoogleIAPService $google)
+    {
+        // Authenticate Google Pub/Sub push request using OIDC.
+        $audience = config('services.google_play.pubsub_audience');
+        $serviceAccountEmail = config(
+            'services.google_play.pubsub_service_account_email'
+        );
+
+        if (empty($audience) || empty($serviceAccountEmail)) {
+            Log::error('[GOOGLE_WEBHOOK] OIDC configuration is missing.');
+
+            return response('Webhook authentication not configured', 500);
+        }
+
+        if (!$this->isValidPubSubToken(
+            $request->bearerToken(),
+            $audience,
+            $serviceAccountEmail
+        )) {
+            Log::warning('[GOOGLE_WEBHOOK] Unauthorized Pub/Sub request.');
+
+            return response('Unauthorized', 401);
+        }
+    }
+    /**
+     * Verify the Google-signed OIDC token from Pub/Sub.
+     */
+    private function isValidPubSubToken(
+        ?string $idToken,
+        string $expectedAudience,
+        string $expectedEmail
+    ): bool {
+        if (empty($idToken)) {
+            return false;
+        }
+
+        try {
+            // Verify the JWT signature and Google token validity.
+            $client = new \Google\Client();
+
+            $claims = $client->verifyIdToken($idToken);
+
+            if (!is_array($claims)) {
+                return false;
+            }
+
+            // Verify the intended audience.
+            $tokenAudience = $claims['aud'] ?? null;
+
+            $audienceValid = is_string($tokenAudience)
+                ? hash_equals($expectedAudience, $tokenAudience)
+                : (
+                    is_array($tokenAudience) &&
+                    in_array($expectedAudience, $tokenAudience, true)
+                );
+
+            if (!$audienceValid) {
+                return false;
+            }
+
+            // Verify the Pub/Sub service account identity.
+            $tokenEmail = $claims['email'] ?? '';
+            $emailVerified = $claims['email_verified'] ?? false;
+
+            if (
+                !is_string($tokenEmail) ||
+                !hash_equals($expectedEmail, $tokenEmail) ||
+                !in_array($emailVerified, [true, 'true'], true)
+            ) {
+                return false;
+            }
+
+            // Accept only Google's identity token issuer.
+            $issuer = $claims['iss'] ?? '';
+
+            if (!in_array(
+                $issuer,
+                [
+                    'https://accounts.google.com',
+                    'accounts.google.com',
+                ],
+                true
+            )) {
+                return false;
+            }
+
+            return true;
+        } catch (\Throwable $e) {
+            Log::warning('[GOOGLE_WEBHOOK] OIDC token verification failed.', [
+                'error' => $e->getMessage(),
+            ]);
+
+            return false;
+        }
     }
 }
