@@ -403,7 +403,11 @@ class GooglePlayWebhookController extends Controller
 
             return response('Webhook authentication not configured', 500);
         }
-
+        Log::info('[GOOGLE_WEBHOOK] Authorization header diagnostic.', [
+            'authorization_header_present' => $request->headers->has('Authorization'),
+            'bearer_token_present' => !empty($request->bearerToken()),
+            'user_agent' => $request->userAgent(),
+        ]);
         // 2. Authenticate Google Pub/Sub push request.
         if (!$this->isValidPubSubToken(
             $request->bearerToken(),
