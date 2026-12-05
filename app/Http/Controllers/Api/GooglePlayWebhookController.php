@@ -411,6 +411,7 @@ class GooglePlayWebhookController extends Controller
 
             return response('Unauthorized', 401);
         }
+        return $this->handle_v1($request, $google);
     }
     /**
      * Verify the Google-signed OIDC token from Pub/Sub.
@@ -467,7 +468,6 @@ class GooglePlayWebhookController extends Controller
                 $issuer,
                 [
                     'https://accounts.google.com',
-                    'accounts.google.com',
                 ],
                 true
             )) {
