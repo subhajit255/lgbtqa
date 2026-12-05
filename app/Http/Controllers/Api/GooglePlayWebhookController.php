@@ -427,26 +427,28 @@ class GooglePlayWebhookController extends Controller
     /**
      * Verify the Google-signed OIDC token from Pub/Sub.
      */
+
     private function isValidPubSubToken(
         ?string $idToken,
         string $expectedAudience,
         string $expectedEmail
     ): bool {
         if (empty($idToken)) {
+            Log::warning('[GOOGLE_WEBHOOK] Missing bearer token.');
             return false;
         }
 
         try {
-            // Verify the JWT signature and Google token validity.
             $client = new \Google\Client();
 
             $claims = $client->verifyIdToken($idToken);
 
             if (!is_array($claims)) {
+                Log::warning('[GOOGLE_WEBHOOK] Google token verification returned no claims.');
                 return false;
             }
 
-            // Verify the intended audience.
+            // Check audience.
             $tokenAudience = $claims['aud'] ?? null;
 
             $audienceValid = is_string($tokenAudience)
@@ -457,10 +459,15 @@ class GooglePlayWebhookController extends Controller
                 );
 
             if (!$audienceValid) {
+                Log::warning('[GOOGLE_WEBHOOK] OIDC audience mismatch.', [
+                    'expected_audience' => $expectedAudience,
+                    'received_audience' => $tokenAudience,
+                ]);
+
                 return false;
             }
 
-            // Verify the Pub/Sub service account identity.
+            // Check service account email.
             $tokenEmail = $claims['email'] ?? '';
             $emailVerified = $claims['email_verified'] ?? false;
 
@@ -469,19 +476,23 @@ class GooglePlayWebhookController extends Controller
                 !hash_equals($expectedEmail, $tokenEmail) ||
                 !in_array($emailVerified, [true, 'true'], true)
             ) {
+                Log::warning('[GOOGLE_WEBHOOK] OIDC service account mismatch.', [
+                    'email_matches' => is_string($tokenEmail)
+                        && hash_equals($expectedEmail, $tokenEmail),
+                    'email_verified' => $emailVerified,
+                ]);
+
                 return false;
             }
 
-            // Accept only Google's identity token issuer.
+            // Check issuer.
             $issuer = $claims['iss'] ?? '';
 
-            if (!in_array(
-                $issuer,
-                [
-                    'https://accounts.google.com',
-                ],
-                true
-            )) {
+            if ($issuer !== 'https://accounts.google.com') {
+                Log::warning('[GOOGLE_WEBHOOK] OIDC issuer mismatch.', [
+                    'issuer' => $issuer,
+                ]);
+
                 return false;
             }
 
