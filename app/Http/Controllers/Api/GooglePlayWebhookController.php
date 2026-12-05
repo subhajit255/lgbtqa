@@ -388,10 +388,12 @@ class GooglePlayWebhookController extends Controller
 
         return response('Webhook handled', 200);
     }
-    public function handle(Request $request, GoogleIAPService $google)
+
+    public function handle(Request $request)
     {
-        // Authenticate Google Pub/Sub push request using OIDC.
+        // 1. Read Pub/Sub OIDC configuration.
         $audience = config('services.google_play.pubsub_audience');
+
         $serviceAccountEmail = config(
             'services.google_play.pubsub_service_account_email'
         );
@@ -402,6 +404,7 @@ class GooglePlayWebhookController extends Controller
             return response('Webhook authentication not configured', 500);
         }
 
+        // 2. Authenticate Google Pub/Sub push request.
         if (!$this->isValidPubSubToken(
             $request->bearerToken(),
             $audience,
@@ -411,8 +414,16 @@ class GooglePlayWebhookController extends Controller
 
             return response('Unauthorized', 401);
         }
+
+        Log::info('[GOOGLE_WEBHOOK] Pub/Sub authentication successful.');
+
+        // 3. Initialize Google Play service only after authentication.
+        $google = app(GoogleIAPService::class);
+
+        // 4. Process the RTDN notification using existing logic.
         return $this->handle_v1($request, $google);
     }
+
     /**
      * Verify the Google-signed OIDC token from Pub/Sub.
      */
