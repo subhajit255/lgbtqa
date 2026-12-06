@@ -188,6 +188,9 @@ class GooglePlayWebhookController extends Controller
                     break;
 
                 case 5: // SUBSCRIPTION_ON_HOLD
+                    $updatePayload['status'] = 'PAUSED';
+                    $updatePayload['auto_renew'] = false;
+                    break;
                 case 10: // SUBSCRIPTION_PAUSED
 
                     $updatePayload['status'] = 'PAUSED';
