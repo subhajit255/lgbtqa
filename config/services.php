@@ -47,10 +47,18 @@ return [
 
     'google_play' => [
         'package_name' => env('GOOGLE_PLAY_PACKAGE_NAME'),
-        'credentials'  => env(
-            'GOOGLE_PLAY_CREDENTIALS',
-            storage_path('app/google-service-account.json')
-        ),
+        'credentials' => (function () {
+            $path = env(
+                'GOOGLE_PLAY_CREDENTIALS',
+                storage_path('app/google-service-account.json')
+            );
+
+            if (is_string($path) && !str_starts_with($path, DIRECTORY_SEPARATOR)) {
+                return base_path($path);
+            }
+
+            return $path;
+        })(),
 
         'pubsub_audience' => env('GOOGLE_PUBSUB_AUDIENCE'),
 
