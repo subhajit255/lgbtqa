@@ -116,7 +116,7 @@ class GoogleIAPService
             ),
 
             // Never use purchase token as a renewal transaction ID.
-            'order_id' => $sub->getLatestOrderId() ?: null,
+            'order_id' => $item->getLatestSuccessfulOrderId() ?: null,
 
             'acknowledged' =>
             $sub->getAcknowledgementState()
