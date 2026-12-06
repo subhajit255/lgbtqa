@@ -297,7 +297,7 @@ class GooglePlayWebhookController extends Controller
                 case 7: // SUBSCRIPTION_RESTARTED
 
                     $supportUpdate['status'] = 'ACTIVE';
-                    $supportUpdate['auto_renew'] = true;
+                    // $supportUpdate['auto_renew'] = true;
                     break;
 
                 case 3: // SUBSCRIPTION_CANCELED
