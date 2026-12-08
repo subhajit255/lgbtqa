@@ -499,20 +499,20 @@ class UserGeoMapController extends BaseController
             ->whereNotNull('events.lng')
             ->where('events.lat', '!=', '')
             ->where('events.lng', '!=', '')
-            ->where('events.is_active', 1)
-            // Active and not ended: event_date is in the future, or today and not past end_time
-            ->where(function ($q) use ($today, $currentTime) {
-                $q->where('events.event_date', '>', $today)
-                    ->orWhere(function ($sub) use ($today, $currentTime) {
-                        $sub->where('events.event_date', '=', $today)
-                            ->where(function ($inner) use ($currentTime) {
-                                $inner->whereNull('events.end_time')
-                                    ->orWhere('events.end_time', '')
-                                    ->orWhere('events.is_all_day', 1)
-                                    ->orWhere('events.end_time', '>=', $currentTime);
-                            });
-                    });
-            });
+            ->where('events.is_active', 1);
+        // Active and not ended: event_date is in the future, or today and not past end_time
+        // ->where(function ($q) use ($today, $currentTime) {
+        //     $q->where('events.event_date', '>', $today)
+        //         ->orWhere(function ($sub) use ($today, $currentTime) {
+        //             $sub->where('events.event_date', '=', $today)
+        //                 ->where(function ($inner) use ($currentTime) {
+        //                     $inner->whereNull('events.end_time')
+        //                         ->orWhere('events.end_time', '')
+        //                         ->orWhere('events.is_all_day', 1)
+        //                         ->orWhere('events.end_time', '>=', $currentTime);
+        //                 });
+        //         });
+        // });
 
         // Filter by max_distance if provided
         if ($request->filled('max_distance') && is_numeric($request->max_distance)) {
