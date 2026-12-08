@@ -15,9 +15,9 @@ class Kernel extends ConsoleKernel
         $schedule->command('send-push:cron')->everyMinute();
         $schedule->command('notification-clear:cron')->daily();
         $schedule->command('subscriptions:check-expirations')->hourly();
-        // $schedule->command('eventfrog:sync')->dailyAt('02:00');
-        // $schedule->command('eventfrog:sync --full')->monthlyOn(1, '03:00');
-        $schedule->command('eventfrog:sync')->everyMinute();
+        $schedule->command('eventfrog:sync')->dailyAt('02:00');
+        $schedule->command('eventfrog:sync --full')->monthlyOn(1, '03:00');
+        // $schedule->command('eventfrog:sync')->everyMinute();
     }
 
     /**

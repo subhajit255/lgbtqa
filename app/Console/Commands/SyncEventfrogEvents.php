@@ -31,34 +31,34 @@ class SyncEventfrogEvents extends Command
      */
     public function handle(EventfrogService $eventfrog)
     {
-        logger("event start sync");
-        // $options = [
-        //     'full' => (bool) $this->option('full'),
-        //     'country' => $this->option('country') ?: config('services.eventfrog.country', 'CH'),
-        //     'days' => (int) ($this->option('days') ?: 3),
-        //     'from' => $this->option('from'),
-        //     'max_pages' => $this->option('max-pages'),
-        // ];
+        // logger("event start sync");
+        $options = [
+            'full' => (bool) $this->option('full'),
+            'country' => $this->option('country') ?: config('services.eventfrog.country', 'CH'),
+            'days' => (int) ($this->option('days') ?: 3),
+            'from' => $this->option('from'),
+            'max_pages' => $this->option('max-pages'),
+        ];
 
-        // $mode = $options['full'] ? 'full' : "delta ({$options['days']}d)";
-        // $this->info("Starting Eventfrog sync [{$mode}] for country={$options['country']}...");
+        $mode = $options['full'] ? 'full' : "delta ({$options['days']}d)";
+        $this->info("Starting Eventfrog sync [{$mode}] for country={$options['country']}...");
 
-        // try {
-        //     $stats = $eventfrog->syncEvents($options);
+        try {
+            $stats = $eventfrog->syncEvents($options);
 
-        //     $this->info(sprintf(
-        //         'Eventfrog sync complete: pages=%d, fetched=%d, created=%d, updated=%d, skipped=%d',
-        //         $stats['pages'],
-        //         $stats['fetched'],
-        //         $stats['created'],
-        //         $stats['updated'],
-        //         $stats['skipped']
-        //     ));
+            $this->info(sprintf(
+                'Eventfrog sync complete: pages=%d, fetched=%d, created=%d, updated=%d, skipped=%d',
+                $stats['pages'],
+                $stats['fetched'],
+                $stats['created'],
+                $stats['updated'],
+                $stats['skipped']
+            ));
 
-        //     return self::SUCCESS;
-        // } catch (\Throwable $e) {
-        //     $this->error('Eventfrog sync failed: ' . $e->getMessage());
-        //     return self::FAILURE;
-        // }
+            return self::SUCCESS;
+        } catch (\Throwable $e) {
+            $this->error('Eventfrog sync failed: ' . $e->getMessage());
+            return self::FAILURE;
+        }
     }
 }
