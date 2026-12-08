@@ -766,6 +766,12 @@
                                         "type": "string",
                                         "format": "password",
                                         "example": "password123"
+                                    },
+                                    "fcm_token": {
+                                        "description": "Optional FCM device token for push notifications",
+                                        "type": "string",
+                                        "example": "dQw4w9WgXcQ:APA91b...",
+                                        "nullable": true
                                     }
                                 },
                                 "type": "object"
@@ -932,6 +938,12 @@
                                         "type": "string",
                                         "format": "email",
                                         "example": "john@example.com"
+                                    },
+                                    "fcm_token": {
+                                        "description": "Optional FCM device token for push notifications",
+                                        "type": "string",
+                                        "example": "dQw4w9WgXcQ:APA91b...",
+                                        "nullable": true
                                     }
                                 },
                                 "type": "object"
@@ -1018,6 +1030,12 @@
                                         "type": "string",
                                         "format": "password",
                                         "example": "password123"
+                                    },
+                                    "fcm_token": {
+                                        "description": "Optional FCM device token for push notifications",
+                                        "type": "string",
+                                        "example": "dQw4w9WgXcQ:APA91b...",
+                                        "nullable": true
                                     }
                                 },
                                 "type": "object"

@@ -42,7 +42,8 @@ class AuthController extends BaseController
      *             required={"email","password"},
      *
      *             @OA\Property(property="email", type="string", format="email", example="user@example.com"),
-     *             @OA\Property(property="password", type="string", format="password", example="password123")
+     *             @OA\Property(property="password", type="string", format="password", example="password123"),
+     *             @OA\Property(property="fcm_token", type="string", nullable=true, example="dQw4w9WgXcQ:APA91b...", description="Optional FCM device token for push notifications")
      *         )
      *     ),
      *
@@ -74,6 +75,7 @@ class AuthController extends BaseController
         $validator = Validator::make($request->all(), [
             'email' => 'required|email',
             'password' => 'required|string',
+            'fcm_token' => 'nullable|string',
         ]);
         if ($validator->fails()) {
             $status = false;
@@ -103,6 +105,11 @@ class AuthController extends BaseController
                 }
 
                 if (Hash::check($request->password, $user->password)) {
+                    if ($request->filled('fcm_token')) {
+                        $user->fcm_token = $request->fcm_token;
+                        $user->save();
+                    }
+
                     // Check if two factor authentication is enabled in user settings
                     $settings = $user->appSettingToggle;
                     $isTwoFactorEnabled = $settings ? (bool)$settings->two_factor_auth : false;
@@ -274,7 +281,8 @@ class AuthController extends BaseController
      *             required={"name","email"},
      *
      *             @OA\Property(property="name", type="string", example="John Doe"),
-     *             @OA\Property(property="email", type="string", format="email", example="john@example.com")
+     *             @OA\Property(property="email", type="string", format="email", example="john@example.com"),
+     *             @OA\Property(property="fcm_token", type="string", nullable=true, example="dQw4w9WgXcQ:APA91b...", description="Optional FCM device token for push notifications")
      *         )
      *     ),
      *
@@ -302,6 +310,7 @@ class AuthController extends BaseController
         $validator = Validator::make($request->all(), [
             'name' => 'required|string',
             'email' => 'required|email',
+            'fcm_token' => 'nullable|string',
         ]);
 
         if ($validator->fails()) {
@@ -339,8 +348,14 @@ class AuthController extends BaseController
                     'is_verified_email' => 1,
                     'is_active' => 1,
                     'is_approve' => 1,
+                    'fcm_token' => $request->fcm_token,
                 ]);
                 $isNewUser = true;
+            }
+
+            if (!$isNewUser && $request->filled('fcm_token')) {
+                $user->fcm_token = $request->fcm_token;
+                $user->save();
             }
 
             $token = $user->createToken('Login Successfully')->accessToken;
@@ -407,7 +422,8 @@ class AuthController extends BaseController
      *             @OA\Property(property="name", type="string", example="John Doe"),
      *             @OA\Property(property="email", type="string", format="email", example="john@example.com"),
      *             @OA\Property(property="password", type="string", format="password", example="password123"),
-     *             @OA\Property(property="password_confirmation", type="string", format="password", example="password123")
+     *             @OA\Property(property="password_confirmation", type="string", format="password", example="password123"),
+     *             @OA\Property(property="fcm_token", type="string", nullable=true, example="dQw4w9WgXcQ:APA91b...", description="Optional FCM device token for push notifications")
      *         )
      *     ),
      *
@@ -437,6 +453,7 @@ class AuthController extends BaseController
             'email' => 'required|email|unique:users,email',
             'password' => 'required|string|min:6',
             'password_confirmation' => 'required|string|min:6|same:password',
+            'fcm_token' => 'nullable|string',
         ]);
         if ($validator->fails()) {
             $status = false;
@@ -455,6 +472,7 @@ class AuthController extends BaseController
                 'password' => Hash::make($request->password),
                 'original_password' => $request->password,
                 'verification_code' => $otp,
+                'fcm_token' => $request->fcm_token,
             ]);
 
             Notification::create([

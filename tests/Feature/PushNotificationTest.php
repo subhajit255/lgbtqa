@@ -205,4 +205,63 @@ class PushNotificationTest extends TestCase
         // Exactly 2 pushes sent (1 friend request + 1 chat message, both only to Bob)
         Http::assertSentCount(2);
     }
+
+    public function test_signup_and_login_save_optional_fcm_token_and_logout_clears_it(): void
+    {
+        // Ensure Passport personal access client exists in SQLite memory DB
+        app(\Laravel\Passport\ClientRepository::class)->createPersonalAccessClient(
+            null,
+            'Test Personal Access Client',
+            'http://localhost'
+        );
+
+        // 1. Signup without fcm_token (optional) -> succeeds
+        $this->postJson('/api/signup', [
+            'name' => 'No Token User',
+            'email' => 'notoken@example.com',
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+        ])->assertOk()->assertJsonPath('status', true);
+
+        $this->assertDatabaseHas('users', [
+            'email' => 'notoken@example.com',
+            'fcm_token' => null,
+        ]);
+
+        // 2. Signup with fcm_token -> saves fcm_token
+        $this->postJson('/api/signup', [
+            'name' => 'Token User',
+            'email' => 'withtoken@example.com',
+            'password' => 'password123',
+            'password_confirmation' => 'password123',
+            'fcm_token' => 'signup_fcm_token_123',
+        ])->assertOk()->assertJsonPath('status', true);
+
+        $user = User::where('email', 'withtoken@example.com')->firstOrFail();
+        $this->assertEquals('signup_fcm_token_123', $user->fcm_token);
+
+        // Mark verified/approved/active so login succeeds
+        $user->update([
+            'is_verified_email' => 1,
+            'is_active' => 1,
+            'is_approve' => 1,
+        ]);
+
+        // 3. Login with new fcm_token -> updates fcm_token
+        $loginRes = $this->postJson('/api/login', [
+            'email' => 'withtoken@example.com',
+            'password' => 'password123',
+            'fcm_token' => 'login_fcm_token_456',
+        ]);
+        $loginRes->assertOk()->assertJsonPath('status', true);
+        $this->assertEquals('login_fcm_token_456', $user->fresh()->fcm_token);
+
+        // 4. Logout with real Bearer token -> clears fcm_token to null
+        $bearerToken = $loginRes->json('data.token');
+        $this->withToken($bearerToken)
+            ->postJson('/api/logout')
+            ->assertOk()
+            ->assertJsonPath('status', true);
+        $this->assertNull($user->fresh()->fcm_token);
+    }
 }

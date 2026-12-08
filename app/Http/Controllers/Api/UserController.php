@@ -39,18 +39,21 @@ class UserController extends BaseController
     {
         $user = auth()->user();
         if ($user) {
-            $tokenDeleted = $request->user()->currentAccessToken()->delete();
-            if ($tokenDeleted) {
-                $status = true;
-                $code = 200;
-                $response = [];
-                $message = 'You have been successfully logged out!';
-            } else {
-                $status = false;
-                $code = 500;
-                $response = [];
-                $message = 'Something went wrong';
+            $user->fcm_token = null;
+            $user->save();
+
+            $accessToken = method_exists($request->user(), 'token')
+                ? $request->user()->token()
+                : $request->user()->currentAccessToken();
+
+            if ($accessToken && method_exists($accessToken, 'delete')) {
+                $accessToken->delete();
             }
+
+            $status = true;
+            $code = 200;
+            $response = [];
+            $message = 'You have been successfully logged out!';
         } else {
             $status = false;
             $code = 401;

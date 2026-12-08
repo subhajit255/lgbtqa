@@ -9,7 +9,6 @@ use \App\Http\Controllers\Api\PartnerApiController;
 use \App\Http\Controllers\Api\SearchController;
 use \App\Http\Controllers\Api\SubscriptionApiController;
 use \App\Http\Controllers\Api\SupportController;
-use App\Http\Controllers\Api\InAppPurchaseController;
 use App\Http\Controllers\Api\AppSettingToggleController;
 use App\Http\Controllers\Api\AudienceVisibilityController;
 use App\Http\Controllers\Api\AuthController;
@@ -22,6 +21,7 @@ use App\Http\Controllers\Api\EventReminderApiController;
 use App\Http\Controllers\Api\FriendController;
 use App\Http\Controllers\Api\GroupApiController;
 use App\Http\Controllers\Api\HobbyController;
+use App\Http\Controllers\Api\InAppPurchaseController;
 use App\Http\Controllers\Api\KycController;
 use App\Http\Controllers\Api\MatchingController;
 use App\Http\Controllers\Api\PostController;
@@ -31,6 +31,7 @@ use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\UserGeoMapController;
 use App\Http\Controllers\Api\VisitorHistoryApiController;
 use Illuminate\Support\Facades\Route;
+
 
 
 
@@ -305,7 +306,6 @@ Route::middleware(['auth:api', \App\Http\Middleware\UpdateUserLastActivity::clas
     Route::post('/profile/visit', [VisitorHistoryApiController::class, 'logVisit']);
     Route::get('/profile/visitors', [VisitorHistoryApiController::class, 'getVisitors']);
 
-    Route::any('logout', [AuthController::class, 'logout'])->name('api.logout');
     Route::get('/search', [SearchController::class, 'search'])->name('global.search');
 
     // Map Routes
