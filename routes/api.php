@@ -99,6 +99,7 @@ Route::middleware(['auth:api', \App\Http\Middleware\UpdateUserLastActivity::clas
         Route::post('/trusted-email/add', 'addTrustedEmail')->name('trusted.email.add');
         Route::post('/trusted-email/verify', 'verifyTrustedEmail')->name('trusted.email.verify');
         Route::post('/user/pause-notifications', 'togglePauseNotifications')->name('user.pause-notifications');
+        Route::post('/update-fcm-token', 'updateFcmToken')->name('user.update-fcm-token');
         Route::delete('/delete-account', 'deleteAccount')->name('delete.account');
     });
 

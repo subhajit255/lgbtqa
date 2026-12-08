@@ -9,6 +9,7 @@ package-lock.json
 # /public/assets
 /public/images
 /storage/*.key
+/storage/app/*.json
 /vendor
 .env
 .env.backup

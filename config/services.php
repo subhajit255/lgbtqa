@@ -82,4 +82,20 @@ return [
         'per_page' => (int) env('EVENTFROG_PER_PAGE', 200),
     ],
 
+    'firebase' => [
+        'project_id'  => env('FIREBASE_PROJECT_ID', 'joinpm-dev'),
+        'credentials' => (function () {
+            $path = env(
+                'FIREBASE_CREDENTIALS',
+                storage_path('app/joinpm-dev-firebase-adminsdk.json')
+            );
+
+            if (is_string($path) && !str_starts_with($path, DIRECTORY_SEPARATOR)) {
+                return base_path($path);
+            }
+
+            return $path;
+        })(),
+    ],
+
 ];

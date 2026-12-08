@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Api;
 
+use \Illuminate\Support\Str;
 use App\Events\MessageSent;
+use App\Http\Controllers\BaseController;
 use App\Http\Controllers\Controller;
 use App\Models\Chat;
 use App\Models\Message;
@@ -10,7 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 
-class ChatMessageController extends Controller
+class ChatMessageController extends BaseController
 {
     /**
      * @OA\Get(
@@ -131,6 +133,23 @@ class ChatMessageController extends Controller
         $chat->touch();
 
         broadcast(new MessageSent($message))->toOthers();
+
+        $sender = $request->user();
+        $senderName = $sender->name ?: ($sender->username ?: 'Someone');
+        $preview = $request->message ? \Illuminate\Support\Str::limit($request->message, 80) : 'Sent an attachment';
+        $recipients = $chat->participants()->with('user:id,fcm_token,pause_notifications')->where('user_id', '!=', $sender->id)->get();
+        foreach ($recipients as $participant) {
+            if ($participant->user && !empty($participant->user->fcm_token)) {
+                $this->sendPush(
+                    $chat->is_group ? ($chat->name ?: 'Group Chat') : $senderName,
+                    $chat->is_group ? "{$senderName}: {$preview}" : $preview,
+                    $participant->user->id,
+                    $participant->user->fcm_token,
+                    'chat_message',
+                    ['chat_id' => $chat->id, 'message_id' => $message->id]
+                );
+            }
+        }
 
         return response()->json([
             'status' => true,
@@ -337,6 +356,23 @@ class ChatMessageController extends Controller
 
                 $targetChat->touch();
                 broadcast(new MessageSent($newMessage))->toOthers();
+
+                $senderName = $user->name ?: ($user->username ?: 'Someone');
+                $preview = $message->message ? Str::limit($message->message, 80) : 'Forwarded an attachment';
+                $recipients = $targetChat->participants()->with('user:id,fcm_token,pause_notifications')->where('user_id', '!=', $user->id)->get();
+                foreach ($recipients as $participant) {
+                    if ($participant->user && !empty($participant->user->fcm_token)) {
+                        $this->sendPush(
+                            $targetChat->is_group ? ($targetChat->name ?: 'Group Chat') : $senderName,
+                            $targetChat->is_group ? "{$senderName}: {$preview}" : $preview,
+                            $participant->user->id,
+                            $participant->user->fcm_token,
+                            'chat_message',
+                            ['chat_id' => $targetChat->id, 'message_id' => $newMessage->id]
+                        );
+                    }
+                }
+
                 $forwardedMessages[] = $newMessage->load(['sender:id,name,profile_image', 'forwardedFromMessage']);
             }
         }
@@ -454,6 +490,18 @@ class ChatMessageController extends Controller
             $action = 'added';
             
             broadcast(new \App\Events\MessageReacted($newReaction))->toOthers();
+
+            if ($message->sender_id && $message->sender_id !== $user->id) {
+                $reactorName = $user->name ?: ($user->username ?: 'Someone');
+                $this->sendPush(
+                    'New Reaction',
+                    "{$reactorName} reacted {$request->reaction} to your message",
+                    $message->sender_id,
+                    null,
+                    'message_reaction',
+                    ['chat_id' => $message->chat_id, 'message_id' => $message->id]
+                );
+            }
         }
 
         return response()->json([

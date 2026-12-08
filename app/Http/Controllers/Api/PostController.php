@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use \App\Models\User;
 use App\Http\Controllers\BaseController;
 use App\Http\Resources\Api\PostCategoryResource;
 use App\Http\Resources\PostResource;
@@ -620,7 +621,7 @@ class PostController extends BaseController
     public function userFeed(Request $request, $userId)
     {
         try {
-            $user = \App\Models\User::find($userId);
+            $user = User::find($userId);
             if (!$user) {
                 return $this->responseJson(false, 404, 'User not found.', []);
             }
@@ -641,6 +642,4 @@ class PostController extends BaseController
             return $this->responseJson(false, 500, 'Failed to retrieve user feed.', ['error' => $e->getMessage()]);
         }
     }
-
-
 }

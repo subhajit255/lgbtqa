@@ -494,7 +494,7 @@
                     </a>
                 </div>
 
-                <div data-kt-menu-trigger="{default: 'click', lg: 'hover'}" data-kt-menu-placement="right-start"
+                {{-- <div data-kt-menu-trigger="{default: 'click', lg: 'hover'}" data-kt-menu-placement="right-start"
                     class="menu-item menu-lg-down-accordion menu-sub-lg-down-indention">
                     <a href="{{ route('admin.log-error.list') }}">
                         <span class="menu-link {{ sidebarActive(['admin.log-error.*']) }}">
@@ -508,7 +508,7 @@
                             <span class="menu-title">Error Logs</span>
                         </span>
                     </a>
-                </div>
+                </div> --}}
             </div>
         </div>
     </div>

@@ -1233,6 +1233,56 @@ class UserController extends BaseController
             return $this->responseJson(false, 500, config('constants.CATCH_ERROR_MSG'), errorLogAndReturn($th));
         }
     }
+
+    /**
+     * @OA\Post(
+     *     path="/api/update-fcm-token",
+     *     summary="Update FCM device token for push notifications",
+     *     tags={"User"},
+     *     security={{"bearerAuth": {}}},
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"fcm_token"},
+     *             @OA\Property(property="fcm_token", type="string", example="dQw4w9WgXcQ:APA91b...")
+     *         )
+     *     ),
+     *     @OA\Response(
+     *         response=200,
+     *         description="FCM token updated successfully",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="status", type="boolean", example=true),
+     *             @OA\Property(property="response_code", type="integer", example=200),
+     *             @OA\Property(property="message", type="string", example="FCM token updated successfully."),
+     *             @OA\Property(property="data", type="object")
+     *         )
+     *     ),
+     *     @OA\Response(response=422, description="Validation Error"),
+     *     @OA\Response(response=401, description="Unauthorized")
+     * )
+     */
+    public function updateFcmToken(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'fcm_token' => 'required|string',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->responseJson(false, 422, $validator->errors()->first(), []);
+        }
+
+        try {
+            $user = Auth::user();
+            $user->fcm_token = $request->fcm_token;
+            $user->save();
+
+            return $this->responseJson(true, 200, 'FCM token updated successfully.', [
+                'fcm_token' => $user->fcm_token,
+            ]);
+        } catch (\Throwable $th) {
+            return $this->responseJson(false, 500, config('constants.CATCH_ERROR_MSG'), errorLogAndReturn($th));
+        }
+    }
 }
 
 

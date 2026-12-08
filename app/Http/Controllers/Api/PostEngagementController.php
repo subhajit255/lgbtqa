@@ -2,7 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use App\Models\Post;
 use App\Models\PostLove;
 use App\Models\PostComment;
@@ -11,7 +11,7 @@ use App\Models\PostEmoji;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 
-class PostEngagementController extends Controller
+class PostEngagementController extends BaseController
 {
     /**
      * @OA\Get(
@@ -70,6 +70,18 @@ class PostEngagementController extends Controller
         } else {
             PostLove::create(['post_id' => $postId, 'user_id' => $user->id]);
             $action = 'added';
+
+            if ($post->user_id && $post->user_id !== $user->id) {
+                $actorName = $user->name ?: ($user->username ?: 'Someone');
+                $this->sendPush(
+                    'New Love on Your Post',
+                    "{$actorName} loved your post.",
+                    (int) $post->user_id,
+                    null,
+                    'post_love',
+                    ['post_id' => $post->id]
+                );
+            }
         }
 
         Cache::forget("post_{$postId}_engagements");
@@ -118,6 +130,19 @@ class PostEngagementController extends Controller
             'parent_id' => $request->parent_id ?? null,
             'comment' => $request->comment
         ]);
+
+        if ($post->user_id && $post->user_id !== auth()->id()) {
+            $actor = auth()->user();
+            $actorName = $actor->name ?: ($actor->username ?: 'Someone');
+            $this->sendPush(
+                'New Comment',
+                "{$actorName}: " . \Illuminate\Support\Str::limit($request->comment, 80),
+                (int) $post->user_id,
+                null,
+                'post_comment',
+                ['post_id' => $post->id, 'comment_id' => $comment->id]
+            );
+        }
 
         Cache::forget("post_{$postId}_engagements");
 
@@ -168,6 +193,18 @@ class PostEngagementController extends Controller
                 'star_count' => $request->star_count ?? 1
             ]);
             $action = 'added';
+
+            if ($post->user_id && $post->user_id !== $user->id) {
+                $actorName = $user->name ?: ($user->username ?: 'Someone');
+                $this->sendPush(
+                    'New Star on Your Post',
+                    "{$actorName} starred your post.",
+                    (int) $post->user_id,
+                    null,
+                    'post_star',
+                    ['post_id' => $post->id]
+                );
+            }
         }
 
         Cache::forget("post_{$postId}_engagements");
@@ -208,6 +245,19 @@ class PostEngagementController extends Controller
         $emoji = PostEmoji::firstOrCreate(
             ['post_id' => $postId, 'user_id' => auth()->id(), 'emoji' => $request->emoji]
         );
+
+        if ($emoji->wasRecentlyCreated && $post->user_id && $post->user_id !== auth()->id()) {
+            $actor = auth()->user();
+            $actorName = $actor->name ?: ($actor->username ?: 'Someone');
+            $this->sendPush(
+                'New Reaction on Your Post',
+                "{$actorName} reacted {$request->emoji} to your post.",
+                (int) $post->user_id,
+                null,
+                'post_emoji',
+                ['post_id' => $post->id]
+            );
+        }
 
         Cache::forget("post_{$postId}_engagements");
 

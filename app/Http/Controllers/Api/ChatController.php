@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use \App\Models\UserBlock;
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use App\Models\Chat;
 use App\Models\ChatParticipant;
 use App\Models\Notification;
@@ -11,7 +11,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ChatController extends Controller
+class ChatController extends BaseController
 {
     /**
      * @OA\Get(
@@ -136,6 +136,20 @@ class ChatController extends Controller
                 'is_read' => 0,
                 'is_active' => 1,
             ]);
+
+            if ($userId != $user->id) {
+                $creatorName = $user->name ?: ($user->username ?: 'Someone');
+                $this->sendPush(
+                    $request->is_group ? 'Added to Group Chat' : 'New Chat Started',
+                    $request->is_group
+                        ? "{$creatorName} added you to \"{$request->name}\""
+                        : "{$creatorName} started a chat with you",
+                    (int) $userId,
+                    null,
+                    'chat_create',
+                    ['chat_id' => $chat->id]
+                );
+            }
         }
 
         return response()->json([
@@ -210,6 +224,18 @@ class ChatController extends Controller
             'chat_id' => $chat->id,
             'user_id' => $request->user_id
         ]);
+
+        if ($participant->wasRecentlyCreated && (int) $request->user_id !== $request->user()->id) {
+            $adminName = $request->user()->name ?: ($request->user()->username ?: 'Someone');
+            $this->sendPush(
+                'Added to Group Chat',
+                "{$adminName} added you to \"" . ($chat->name ?: 'Group Chat') . "\"",
+                (int) $request->user_id,
+                null,
+                'chat_create',
+                ['chat_id' => $chat->id]
+            );
+        }
 
         return response()->json([
             'status' => true,

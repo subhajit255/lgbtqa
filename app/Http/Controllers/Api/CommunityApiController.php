@@ -9,7 +9,7 @@ use \App\Models\CommunityCategory;
 use \App\Models\Post;
 use \App\Traits\FeedRecommendationsTrait;
 use \Illuminate\Support\Facades\Http;
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use App\Http\Resources\Api\User\UserResource;
 use App\Models\Community;
 use App\Models\CommunityMember;
@@ -21,7 +21,7 @@ use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class CommunityApiController extends Controller
+class CommunityApiController extends BaseController
 {
     use UploadAble, FeedRecommendationsTrait;
 
@@ -700,6 +700,15 @@ class CommunityApiController extends Controller
                     'redirection_id' => $community->id ?? null,
                     'is_community' => 1
                 ]);
+
+                $this->sendPush(
+                    $status == 'active' ? 'New Community Member' : 'Community Join Request',
+                    $status == 'active' ? $userName . ' has joined your community "' . $community->name . '"' : $userName . ' has requested to join your community "' . $community->name . '"',
+                    (int) $community->creator_id,
+                    null,
+                    'community_join_request',
+                    ['community_id' => $community->id, 'community_uuid' => $community->uuid]
+                );
             }
         }
         if ($status == 'active' && $community->chat) {
@@ -896,6 +905,14 @@ class CommunityApiController extends Controller
             'redirection_id' => $member->community_id,
             'is_community' => 1
         ]);
+        $this->sendPush(
+            'Join Community Approved',
+            'You are now a member of the community "' . $member->community->name . '"',
+            (int) $member->user_id,
+            null,
+            'community_join',
+            ['community_id' => $member->community_id, 'community_uuid' => $member->community->uuid]
+        );
         if ($member->community->chat) {
             ChatParticipant::firstOrCreate([
                 'chat_id' => $member->community->chat->id,
@@ -965,6 +982,14 @@ class CommunityApiController extends Controller
             'redirection_id' => $member->community_id,
             'is_community' => 1
         ]);
+        $this->sendPush(
+            'Community Request Update',
+            'Your request to join the community "' . $member->community->name . '" has been rejected.',
+            (int) $member->user_id,
+            null,
+            'community_join',
+            ['community_id' => $member->community_id]
+        );
         $member->delete();
 
         return response()->json([
@@ -1229,6 +1254,16 @@ class CommunityApiController extends Controller
                         'redirection_id' => $community->id ?? null,
                         'is_community' => 1
                     ]);
+                    if ((int) $userId !== auth()->id()) {
+                        $this->sendPush(
+                            'Community Member Added',
+                            'You have been added to the community "' . $community->name . '"',
+                            (int) $userId,
+                            null,
+                            'community_member_added',
+                            ['community_id' => $community->id, 'community_uuid' => $community->uuid]
+                        );
+                    }
 
                     $addedMembers[] = $userId;
                 }

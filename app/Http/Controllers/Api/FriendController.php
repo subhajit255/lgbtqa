@@ -89,6 +89,14 @@ class FriendController extends BaseController
             'redirection_id' => $isFriendRequest->id ?? null,
             'is_friend_request' => 1
         ]);
+        $this->sendPush(
+            'Friend Request',
+            'You have received a friend request from "' . $senderName . '"',
+            (int) $user_id,
+            null,
+            'friend_request',
+            ['request_id' => $isFriendRequest->id, 'sender_id' => $user->id]
+        );
         return $this->responseJson(true, 200, 'Friend request sent successfully.', []);
     }
 
@@ -157,6 +165,14 @@ class FriendController extends BaseController
             'redirection_id' => $friendRequest->id ?? null,
             'is_friend_request' => 1
         ]);
+        $this->sendPush(
+            'Friend Request Accepted',
+            $acceptorName . ' has accepted your friend request.',
+            (int) $friendRequest->user_id,
+            null,
+            'friend_request_accepted',
+            ['request_id' => $friendRequest->id, 'user_id' => $user->id]
+        );
         // make status is read to 0 who are getting request notification and type is friend request
         Notification::query()->where('user_id', $user->id)->where('redirection_id', $request_id)->where('is_read', 0)->update(['is_read' => 1]);
         return  $this->responseJson(true, 200, 'Friend request accepted.', []);

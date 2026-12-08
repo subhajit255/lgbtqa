@@ -2,14 +2,14 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Http\Controllers\Controller;
+use App\Http\Controllers\BaseController;
 use App\Models\User;
 use App\Models\UserSwipe;
 use App\Models\UserIcebreaker;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
-class MatchingController extends Controller
+class MatchingController extends BaseController
 {
     /**
      * @OA\Get(
@@ -170,6 +170,18 @@ class MatchingController extends Controller
             'is_match' => $isMatch
         ]);
 
+        if ($isMatch) {
+            $matcherName = $user->name ?: ($user->username ?: 'Someone');
+            $this->sendPush(
+                "It's a Match!",
+                "You and {$matcherName} liked each other!",
+                (int) $targetUserId,
+                null,
+                'match',
+                ['user_id' => $user->id]
+            );
+        }
+
         return response()->json([
             'status' => 'success',
             'is_match' => $isMatch,
@@ -228,6 +240,19 @@ class MatchingController extends Controller
             'type' => $request->type,
             'content' => $request->input('content')
         ]);
+
+        $senderName = $user->name ?: ($user->username ?: 'Someone');
+        $icebreakerBody = $request->input('content')
+            ? "{$senderName}: " . \Illuminate\Support\Str::limit($request->input('content'), 80)
+            : "{$senderName} sent you a {$request->type}!";
+        $this->sendPush(
+            'New Icebreaker',
+            $icebreakerBody,
+            (int) $request->receiver_id,
+            null,
+            'icebreaker',
+            ['sender_id' => $user->id, 'icebreaker_id' => $icebreaker->id]
+        );
 
         return response()->json([
             'status' => 'success',
