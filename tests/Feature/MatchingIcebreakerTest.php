@@ -195,11 +195,53 @@ class MatchingIcebreakerTest extends TestCase
         $storeRes->assertJsonPath('icebreaker_type', 'message');
         $storeRes->assertJsonPath('icebreaker_message', 'Hey!');
 
-        // 2. Message index returns is_friends = false + icebreaker details
+        // 2. Message index returns is_friends = false + sender_id + receiver_id + icebreaker details
         $indexRes = $this->getJson("/api/chats/{$chat->id}/messages");
         $indexRes->assertOk();
         $indexRes->assertJsonPath('is_friends', false);
+        $indexRes->assertJsonPath('sender_id', $me->id);
+        $indexRes->assertJsonPath('receiver_id', $icebreakerUser->id);
         $indexRes->assertJsonPath('icebreaker_type', 'message');
         $indexRes->assertJsonPath('icebreaker_message', 'Hey!');
+    }
+
+    public function test_chat_user_list_orders_by_latest_message_descending(): void
+    {
+        $me = User::factory()->create(['name' => 'Me', 'is_active' => 1, 'is_blocked' => 0]);
+        $olderUser = User::factory()->create(['name' => 'Older Chat User', 'is_active' => 1, 'is_blocked' => 0]);
+        $newerUser = User::factory()->create(['name' => 'Newer Chat User', 'is_active' => 1, 'is_blocked' => 0]);
+
+        FriendRequest::create(['user_id' => $me->id, 'friend_id' => $olderUser->id, 'status' => 'accepted']);
+        FriendRequest::create(['user_id' => $me->id, 'friend_id' => $newerUser->id, 'status' => 'accepted']);
+
+        $olderChat = \App\Models\Chat::create(['is_group' => false]);
+        \App\Models\ChatParticipant::create(['chat_id' => $olderChat->id, 'user_id' => $me->id]);
+        \App\Models\ChatParticipant::create(['chat_id' => $olderChat->id, 'user_id' => $olderUser->id]);
+        $m1 = \App\Models\Message::create([
+            'chat_id' => $olderChat->id,
+            'sender_id' => $olderUser->id,
+            'type' => 'text',
+            'message' => 'Old message',
+        ]);
+        \App\Models\Message::where('id', $m1->id)->update(['created_at' => now()->subHours(2)]);
+
+        $newerChat = \App\Models\Chat::create(['is_group' => false]);
+        \App\Models\ChatParticipant::create(['chat_id' => $newerChat->id, 'user_id' => $me->id]);
+        \App\Models\ChatParticipant::create(['chat_id' => $newerChat->id, 'user_id' => $newerUser->id]);
+        $m2 = \App\Models\Message::create([
+            'chat_id' => $newerChat->id,
+            'sender_id' => $newerUser->id,
+            'type' => 'text',
+            'message' => 'Newest message',
+        ]);
+        \App\Models\Message::where('id', $m2->id)->update(['created_at' => now()->subMinute()]);
+
+        Passport::actingAs($me);
+
+        $res = $this->getJson('/api/chats/users');
+        $res->assertOk();
+
+        $ids = collect($res->json('data.data'))->pluck('id')->all();
+        $this->assertEquals([$newerUser->id, $olderUser->id], $ids);
     }
 }

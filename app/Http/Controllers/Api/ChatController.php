@@ -353,9 +353,33 @@ class ChatController extends BaseController
             });
         }
 
+        $lastActivitySubquery = "(
+            SELECT COALESCE(
+                (
+                    SELECT MAX(m.created_at)
+                    FROM messages m
+                    INNER JOIN chats c ON c.id = m.chat_id AND c.is_group = 0
+                    INNER JOIN chat_participants cp1 ON cp1.chat_id = c.id AND cp1.user_id = ?
+                    INNER JOIN chat_participants cp2 ON cp2.chat_id = c.id AND cp2.user_id = users.id
+                ),
+                (
+                    SELECT MAX(fr.updated_at)
+                    FROM friend_requests fr
+                    WHERE (fr.user_id = ? AND fr.friend_id = users.id)
+                       OR (fr.friend_id = ? AND fr.user_id = users.id)
+                )
+            )
+        )";
+
         $perPage = $request->input('per_page', 10);
         $pageNo = $request->input('page_no', 1);
         $users = $query->select('id', 'uuid', 'name', 'username', 'profile_image')
+            ->orderByRaw("{$lastActivitySubquery} DESC", [
+                $currentUser->id,
+                $currentUser->id,
+                $currentUser->id,
+            ])
+            ->orderByDesc('users.id')
             ->paginate($perPage, ['*'], 'page_no', $pageNo);
 
         $userIds = $users->pluck('id')->toArray();

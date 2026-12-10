@@ -525,6 +525,8 @@ class ChatMessageController extends BaseController
         if ($chat->is_group) {
             return [
                 'is_friends' => true,
+                'sender_id' => null,
+                'receiver_id' => null,
                 'icebreaker_type' => null,
                 'icebreaker_message' => null,
             ];
@@ -537,6 +539,8 @@ class ChatMessageController extends BaseController
         if (!$otherUserId) {
             return [
                 'is_friends' => false,
+                'sender_id' => $currentUserId,
+                'receiver_id' => null,
                 'icebreaker_type' => null,
                 'icebreaker_message' => null,
             ];
@@ -555,6 +559,8 @@ class ChatMessageController extends BaseController
 
         return [
             'is_friends' => $relation ? ($relation->status === 'accepted') : false,
+            'sender_id' => $relation ? (int) $relation->user_id : $currentUserId,
+            'receiver_id' => $relation ? (int) $relation->friend_id : (int) $otherUserId,
             'icebreaker_type' => $relation?->icebreaker_type,
             'icebreaker_message' => $relation?->icebreaker_message,
         ];
