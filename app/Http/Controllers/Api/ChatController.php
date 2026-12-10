@@ -312,7 +312,32 @@ class ChatController extends BaseController
             ->merge(UserBlock::query()->where('blocked_user_id', $currentUser->id)->pluck('user_id'))
             ->filter()->unique()->toArray();
 
-        $query = $currentUser->friends()
+        // Include accepted friends OR pending friend requests that came from an icebreaker/nudge
+        $query = User::where(function ($q) use ($currentUser) {
+            $q->whereIn('id', function ($subQuery) use ($currentUser) {
+                $subQuery->select('friend_id')
+                    ->from('friend_requests')
+                    ->where('user_id', $currentUser->id)
+                    ->where(function ($w) {
+                        $w->where('status', 'accepted')
+                            ->orWhere(function ($ice) {
+                                $ice->where('status', 'pending')
+                                    ->whereNotNull('icebreaker_type');
+                            });
+                    });
+            })->orWhereIn('id', function ($subQuery) use ($currentUser) {
+                $subQuery->select('user_id')
+                    ->from('friend_requests')
+                    ->where('friend_id', $currentUser->id)
+                    ->where(function ($w) {
+                        $w->where('status', 'accepted')
+                            ->orWhere(function ($ice) {
+                                $ice->where('status', 'pending')
+                                    ->whereNotNull('icebreaker_type');
+                            });
+                    });
+            });
+        })
             ->where('id', '!=', $currentUser->id)
             ->where('is_active', 1)
             ->where('is_blocked', 0);
@@ -354,10 +379,43 @@ class ChatController extends BaseController
             }
         }
 
-        $users->getCollection()->transform(function ($user) use ($userLastMessages) {
+        // Load friend_requests metadata for is_friends / icebreaker fallback
+        $relationsByUserId = [];
+        if (!empty($userIds)) {
+            $relations = \App\Models\FriendRequest::query()
+                ->where(function ($q) use ($currentUser, $userIds) {
+                    $q->where('user_id', $currentUser->id)->whereIn('friend_id', $userIds);
+                })
+                ->orWhere(function ($q) use ($currentUser, $userIds) {
+                    $q->where('friend_id', $currentUser->id)->whereIn('user_id', $userIds);
+                })
+                ->where(function ($w) {
+                    $w->where('status', 'accepted')
+                        ->orWhere(function ($ice) {
+                            $ice->where('status', 'pending')->whereNotNull('icebreaker_type');
+                        });
+                })
+                ->get();
+
+            foreach ($relations as $rel) {
+                $otherId = (int) $rel->user_id === (int) $currentUser->id ? (int) $rel->friend_id : (int) $rel->user_id;
+                $relationsByUserId[$otherId] = $rel;
+            }
+        }
+
+        $users->getCollection()->transform(function ($user) use ($userLastMessages, $relationsByUserId) {
             $latestMessage = $userLastMessages[$user->id] ?? null;
-            $user->last_message = $latestMessage ? $latestMessage->message : null;
-            $user->last_message_date_time = $latestMessage && $latestMessage->created_at ? $latestMessage->created_at->toDateTimeString() : null;
+            $relation = $relationsByUserId[$user->id] ?? null;
+
+            $user->is_friends = $relation ? ($relation->status === 'accepted') : true;
+            $user->icebreaker_type = $relation?->icebreaker_type;
+            $user->icebreaker_message = $relation?->icebreaker_message;
+            $user->last_message = $latestMessage
+                ? $latestMessage->message
+                : ($relation?->icebreaker_message ?? null);
+            $user->last_message_date_time = $latestMessage && $latestMessage->created_at
+                ? $latestMessage->created_at->toDateTimeString()
+                : ($relation && $relation->icebreaker_type && $relation->updated_at ? $relation->updated_at->toDateTimeString() : null);
             $user->latest_message = $latestMessage;
             return $user;
         });

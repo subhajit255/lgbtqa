@@ -3,9 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\BaseController;
+use App\Models\FriendRequest;
+use App\Models\Notification;
 use App\Models\User;
 use App\Models\UserSwipe;
-use App\Models\UserIcebreaker;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -234,31 +235,83 @@ class MatchingController extends BaseController
             return response()->json(['status' => 'error', 'message' => 'You must like the user before sending an icebreaker.'], 403);
         }
 
-        $icebreaker = UserIcebreaker::create([
-            'sender_id' => $user->id,
-            'receiver_id' => $request->receiver_id,
-            'type' => $request->type,
-            'content' => $request->input('content')
-        ]);
+        $receiverId = (int) $request->receiver_id;
+        $content = $request->input('content');
+
+        $existingRelation = FriendRequest::query()
+            ->where(function ($query) use ($user, $receiverId) {
+                $query->where('user_id', $user->id)
+                    ->where('friend_id', $receiverId)
+                    ->whereIn('status', ['pending', 'accepted']);
+            })
+            ->orWhere(function ($query) use ($user, $receiverId) {
+                $query->where('user_id', $receiverId)
+                    ->where('friend_id', $user->id)
+                    ->whereIn('status', ['pending', 'accepted']);
+            })
+            ->first();
+
+        $isFriends = $existingRelation && $existingRelation->status === 'accepted';
+        $friendRequestId = $existingRelation?->id;
+
+        if (!$isFriends) {
+            if (!$existingRelation) {
+                $friendRequest = FriendRequest::create([
+                    'user_id' => $user->id,
+                    'friend_id' => $receiverId,
+                    'status' => 'pending',
+                    'icebreaker_type' => $request->type,
+                    'icebreaker_message' => $content,
+                ]);
+                $friendRequestId = $friendRequest->id;
+
+                $senderName = $user->name ?: ($user->username ?: 'Someone');
+                Notification::create([
+                    'user_id' => $receiverId,
+                    'referenced_user_id' => $user->id,
+                    'title' => 'Friend Request',
+                    'description' => $content
+                        ? "{$senderName} sent you an icebreaker: " . \Illuminate\Support\Str::limit($content, 80)
+                        : 'You have received a friend request from "' . $senderName . '"',
+                    'type' => 'friend_request',
+                    'for' => 2,
+                    'is_read' => 0,
+                    'is_active' => 1,
+                    'redirection_id' => $friendRequest->id,
+                    'is_friend_request' => 1,
+                ]);
+            } elseif ((int) $existingRelation->user_id === $user->id) {
+                $existingRelation->update([
+                    'icebreaker_type' => $request->type,
+                    'icebreaker_message' => $content,
+                ]);
+            }
+        }
 
         $senderName = $user->name ?: ($user->username ?: 'Someone');
-        $icebreakerBody = $request->input('content')
-            ? "{$senderName}: " . \Illuminate\Support\Str::limit($request->input('content'), 80)
+        $icebreakerBody = $content
+            ? "{$senderName}: " . \Illuminate\Support\Str::limit($content, 80)
             : "{$senderName} sent you a {$request->type}!";
         $this->sendPush(
             'New Icebreaker',
             $icebreakerBody,
-            (int) $request->receiver_id,
+            $receiverId,
             null,
             'icebreaker',
-            ['sender_id' => $user->id, 'icebreaker_id' => $icebreaker->id]
+            ['sender_id' => $user->id, 'friend_request_id' => $friendRequestId]
         );
 
-        return response()->json([
+        $payload = [
+            'sender_id' => $user->id,
+            'receiver_id' => $receiverId,
+            'is_friends' => $isFriends,
+            'message' => $content ?? '',
+        ];
+
+        return response()->json(array_merge([
             'status' => 'success',
-            'data' => $icebreaker,
-            'message' => 'Icebreaker sent successfully.'
-        ]);
+            'data' => $payload,
+        ], $payload));
     }
 
     /**

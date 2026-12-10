@@ -195,7 +195,7 @@
                     </a>
                 </div>
 
-                <div data-kt-menu-trigger="{default: 'click', lg: 'hover'}" data-kt-menu-placement="right-start"
+                {{-- <div data-kt-menu-trigger="{default: 'click', lg: 'hover'}" data-kt-menu-placement="right-start"
                     class="menu-item menu-lg-down-accordion menu-sub-lg-down-indention">
                     <a href="{{ route('admin.plan.list') }}">
                         <span class="menu-link {{ sidebarActive(['admin.plan.*']) }}">
@@ -207,7 +207,7 @@
                             <span class="menu-title">Subscription Plans</span>
                         </span>
                     </a>
-                </div>
+                </div> --}}
 
                 <div data-kt-menu-trigger="{default: 'click', lg: 'hover'}" data-kt-menu-placement="right-start"
                     class="menu-item menu-lg-down-accordion menu-sub-lg-down-indention">
@@ -265,7 +265,7 @@
                                     </a>
                                 </div>
                             </div>
-                            <div data-kt-menu-trigger="click" class="menu-item menu-accordion mb-1">
+                            {{-- <div data-kt-menu-trigger="click" class="menu-item menu-accordion mb-1">
                                 <div class="menu-item">
                                     <a href="{{ route('admin.support-option.list') }}">
                                         <span class="menu-link {{ sidebarActive(['admin.support-option.*']) }}">
@@ -278,7 +278,7 @@
                                         </span>
                                     </a>
                                 </div>
-                            </div>
+                            </div> --}}
                         </div>
                     </div>
                 </div>
