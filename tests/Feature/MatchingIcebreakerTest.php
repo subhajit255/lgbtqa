@@ -164,4 +164,42 @@ class MatchingIcebreakerTest extends TestCase
         // User::friends() must remain unaffected (only accepted friend)
         $this->assertEquals([$friend->id], $me->friends()->pluck('id')->all());
     }
+
+    public function test_chat_message_index_and_store_return_is_friends_and_icebreaker_fields(): void
+    {
+        $me = User::factory()->create(['name' => 'Me']);
+        $icebreakerUser = User::factory()->create(['name' => 'Icebreaker User']);
+
+        FriendRequest::create([
+            'user_id' => $me->id,
+            'friend_id' => $icebreakerUser->id,
+            'status' => 'pending',
+            'icebreaker_type' => 'message',
+            'icebreaker_message' => 'Hey!',
+        ]);
+
+        $chat = \App\Models\Chat::create(['is_group' => false]);
+        \App\Models\ChatParticipant::create(['chat_id' => $chat->id, 'user_id' => $me->id]);
+        \App\Models\ChatParticipant::create(['chat_id' => $chat->id, 'user_id' => $icebreakerUser->id]);
+
+        \Illuminate\Support\Facades\Event::fake([\App\Events\MessageSent::class]);
+        Passport::actingAs($me);
+
+        // 1. Message store returns is_friends = false + icebreaker details
+        $storeRes = $this->postJson("/api/chats/{$chat->id}/messages", [
+            'type' => 'text',
+            'message' => 'Following up!',
+        ]);
+        $storeRes->assertStatus(201);
+        $storeRes->assertJsonPath('is_friends', false);
+        $storeRes->assertJsonPath('icebreaker_type', 'message');
+        $storeRes->assertJsonPath('icebreaker_message', 'Hey!');
+
+        // 2. Message index returns is_friends = false + icebreaker details
+        $indexRes = $this->getJson("/api/chats/{$chat->id}/messages");
+        $indexRes->assertOk();
+        $indexRes->assertJsonPath('is_friends', false);
+        $indexRes->assertJsonPath('icebreaker_type', 'message');
+        $indexRes->assertJsonPath('icebreaker_message', 'Hey!');
+    }
 }

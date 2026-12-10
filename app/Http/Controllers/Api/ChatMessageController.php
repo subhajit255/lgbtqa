@@ -7,6 +7,7 @@ use App\Events\MessageSent;
 use App\Http\Controllers\BaseController;
 use App\Http\Controllers\Controller;
 use App\Models\Chat;
+use App\Models\FriendRequest;
 use App\Models\Message;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -49,12 +50,16 @@ class ChatMessageController extends BaseController
             ->latest()
             ->paginate($perPage, ['*'], 'page_number', $page);
 
-        return $this->responseJsonPaginated(
+        $friendStatus = $this->resolveChatFriendStatus($chat, (int) $request->user()->id);
+
+        $paginatedResponse = $this->responseJsonPaginated(
             true,
             200,
             'Messages retrieved successfully',
             $messagesPaginator
-        );
+        )->getData(true);
+
+        return response()->json(array_merge($paginatedResponse, $friendStatus), 200);
     }
 
     /**
@@ -151,11 +156,13 @@ class ChatMessageController extends BaseController
             }
         }
 
-        return response()->json([
+        $friendStatus = $this->resolveChatFriendStatus($chat, (int) $sender->id);
+
+        return response()->json(array_merge([
             'status' => true,
             'message' => 'Message sent successfully',
-            'data' => $message->load(['sender:id,name,profile_image', 'replyToMessage'])
-        ], 201);
+            'data' => $message->load(['sender:id,name,profile_image', 'replyToMessage']),
+        ], $friendStatus), 201);
     }
 
     /**
@@ -508,5 +515,48 @@ class ChatMessageController extends BaseController
             'status' => true,
             'message' => 'Reaction ' . $action . ' successfully'
         ]);
+    }
+
+    /**
+     * Resolve friendship & icebreaker status for a 1-on-1 chat.
+     */
+    protected function resolveChatFriendStatus(Chat $chat, int $currentUserId): array
+    {
+        if ($chat->is_group) {
+            return [
+                'is_friends' => true,
+                'icebreaker_type' => null,
+                'icebreaker_message' => null,
+            ];
+        }
+
+        $otherUserId = $chat->participants()
+            ->where('user_id', '!=', $currentUserId)
+            ->value('user_id');
+
+        if (!$otherUserId) {
+            return [
+                'is_friends' => false,
+                'icebreaker_type' => null,
+                'icebreaker_message' => null,
+            ];
+        }
+
+        $relation = FriendRequest::query()
+            ->where(function ($q) use ($currentUserId, $otherUserId) {
+                $q->where('user_id', $currentUserId)->where('friend_id', $otherUserId);
+            })
+            ->orWhere(function ($q) use ($currentUserId, $otherUserId) {
+                $q->where('user_id', $otherUserId)->where('friend_id', $currentUserId);
+            })
+            ->whereIn('status', ['pending', 'accepted'])
+            ->latest('id')
+            ->first();
+
+        return [
+            'is_friends' => $relation ? ($relation->status === 'accepted') : false,
+            'icebreaker_type' => $relation?->icebreaker_type,
+            'icebreaker_message' => $relation?->icebreaker_message,
+        ];
     }
 }
