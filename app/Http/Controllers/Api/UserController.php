@@ -249,7 +249,9 @@ class UserController extends BaseController
      *                 @OA\Property(property="first_name", type="string"),
      *                 @OA\Property(property="last_name", type="string"),
      *                 @OA\Property(property="agreed_to_terms", type="boolean"),
-     *                 @OA\Property(property="what_i_am_looking_for", type="integer"),
+     *                 @OA\Property(property="what_i_am_looking_for[]", type="array", @OA\Items(type="integer"), description="Array of IDs, comma-separated IDs, or single ID (1-11)"),
+     *                 @OA\Property(property="looking_for[]", type="array", @OA\Items(type="integer"), description="Alias for what_i_am_looking_for"),
+     *                 @OA\Property(property="lookingFor[]", type="array", @OA\Items(type="integer"), description="CamelCase alias for what_i_am_looking_for"),
      *                 @OA\Property(property="living_in_country", type="string"),
      *                 @OA\Property(property="living_in_city", type="string"),
      *                 @OA\Property(property="show_location_on_profile", type="boolean"),
@@ -356,7 +358,7 @@ class UserController extends BaseController
             'first_name' => 'nullable|string|max:255',
             'last_name' => 'nullable|string|max:255',
             'agreed_to_terms' => 'nullable|boolean',
-            'what_i_am_looking_for' => 'nullable|integer',
+            'what_i_am_looking_for' => 'nullable',
             'living_in_country' => 'nullable|string|max:255',
             'living_in_city' => 'nullable|string|max:255',
             'show_location_on_profile' => 'nullable|boolean',
@@ -431,8 +433,8 @@ class UserController extends BaseController
             'eye' => 'nullable|integer',
             'eyeColor' => 'nullable|integer',
             'relationshipStatus' => 'nullable|integer',
-            'looking_for' => 'nullable|integer',
-            'lookingFor' => 'nullable|integer',
+            'looking_for' => 'nullable',
+            'lookingFor' => 'nullable',
             'private_album' => 'nullable|boolean',
             'age_range_min' => 'nullable|integer',
             'age_range_max' => 'nullable|integer',
@@ -750,11 +752,25 @@ class UserController extends BaseController
                 $profileData['relationship_status'] = $request->input('relationshipStatus');
             }
             if ($request->hasAny(['what_i_am_looking_for', 'looking_for', 'lookingFor'])) {
+                $rawLookingFor = null;
                 foreach (['what_i_am_looking_for', 'looking_for', 'lookingFor'] as $lookingForKey) {
-                    if ($request->filled($lookingForKey)) {
-                        $profileData['what_i_am_looking_for'] = $request->input($lookingForKey);
+                    $val = $request->input($lookingForKey);
+                    if ($val !== null && $val !== '' && (!is_array($val) || !empty(array_filter($val, fn ($v) => $v !== null && $v !== '')))) {
+                        $rawLookingFor = $val;
                         break;
                     }
+                }
+
+                if ($rawLookingFor === null) {
+                    $profileData['what_i_am_looking_for'] = null;
+                } elseif (is_array($rawLookingFor)) {
+                    $ids = array_values(array_unique(array_map('intval', array_filter($rawLookingFor, fn ($v) => $v !== null && $v !== ''))));
+                    $profileData['what_i_am_looking_for'] = !empty($ids) ? implode(',', $ids) : null;
+                } elseif (is_string($rawLookingFor) && str_contains($rawLookingFor, ',')) {
+                    $ids = array_values(array_unique(array_map('intval', array_filter(array_map('trim', explode(',', $rawLookingFor)), fn ($v) => $v !== ''))));
+                    $profileData['what_i_am_looking_for'] = !empty($ids) ? implode(',', $ids) : null;
+                } else {
+                    $profileData['what_i_am_looking_for'] = (string) intval($rawLookingFor);
                 }
             }
 

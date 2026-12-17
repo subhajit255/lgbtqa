@@ -101,9 +101,9 @@ class ProfileResource extends JsonResource
             'dating_preferances' => is_string($this->profile?->dating_preferences) ? (json_decode($this->profile->dating_preferences, true) ?: array_filter(explode(',', $this->profile->dating_preferences))) : null,
             'relationship_status' => $this->profile?->relationship_status ?? null,
             'relationshipStatus' => $this->profile?->relationship_status ?? null,
-            'what_i_am_looking_for' => $this->profile?->what_i_am_looking_for ?? null,
-            'looking_for' => $this->profile?->what_i_am_looking_for ?? null,
-            'lookingFor' => $this->profile?->what_i_am_looking_for ?? null,
+            'what_i_am_looking_for' => $this->formatLookingFor($this->profile?->what_i_am_looking_for),
+            'looking_for' => $this->formatLookingFor($this->profile?->what_i_am_looking_for),
+            'lookingFor' => $this->formatLookingFor($this->profile?->what_i_am_looking_for),
             'living_in_country' => $this->profile?->living_in_country ?? null,
             'living_in_city' => $this->profile?->living_in_city ?? null,
             'show_location_on_profile' => (bool)($this->profile?->show_location_on_profile ?? true),
@@ -252,5 +252,22 @@ class ProfileResource extends JsonResource
                 'badge_color' => null,
             ],
         ];
+    }
+
+    /**
+     * Format what_i_am_looking_for: return array of ints for comma-separated IDs, or int for a single ID.
+     */
+    private function formatLookingFor(mixed $value): mixed
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if (is_string($value) && str_contains($value, ',')) {
+            $ids = array_values(array_map('intval', array_filter(array_map('trim', explode(',', $value)), fn ($v) => $v !== '')));
+            return empty($ids) ? null : $ids;
+        }
+
+        return is_numeric($value) ? (int) $value : $value;
     }
 }

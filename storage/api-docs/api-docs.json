@@ -8649,8 +8649,26 @@
                                     "agreed_to_terms": {
                                         "type": "boolean"
                                     },
-                                    "what_i_am_looking_for": {
-                                        "type": "integer"
+                                    "what_i_am_looking_for[]": {
+                                        "description": "Array of IDs, comma-separated IDs, or single ID (1-11)",
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "looking_for[]": {
+                                        "description": "Alias for what_i_am_looking_for",
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "lookingFor[]": {
+                                        "description": "CamelCase alias for what_i_am_looking_for",
+                                        "type": "array",
+                                        "items": {
+                                            "type": "integer"
+                                        }
                                     },
                                     "living_in_country": {
                                         "type": "string"

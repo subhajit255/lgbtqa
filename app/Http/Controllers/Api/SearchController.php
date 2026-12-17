@@ -303,7 +303,14 @@ class SearchController extends BaseController
 
                 if (!empty($lookingForIds)) {
                     $query->whereHas('profile', function ($pq) use ($lookingForIds) {
-                        $pq->whereIn('what_i_am_looking_for', $lookingForIds);
+                        $pq->where(function ($sub) use ($lookingForIds) {
+                            foreach ($lookingForIds as $lfId) {
+                                $sub->orWhere('what_i_am_looking_for', (string) $lfId)
+                                    ->orWhere('what_i_am_looking_for', 'like', $lfId . ',%')
+                                    ->orWhere('what_i_am_looking_for', 'like', '%,' . $lfId . ',%')
+                                    ->orWhere('what_i_am_looking_for', 'like', '%,' . $lfId);
+                            }
+                        });
                         // Also check boolean flags if applicable
                         if (in_array(1, $lookingForIds)) { $pq->orWhere('friends', 1); }
                         if (in_array(2, $lookingForIds) || in_array(3, $lookingForIds)) { $pq->orWhere('dates', 1); }
