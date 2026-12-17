@@ -2,11 +2,12 @@
 
 namespace App\Http\Resources\Api\User;
 
+use \App\Http\Controllers\Api\MusicController;
+use App\Http\Resources\Api\HobbyItemResource;
 use App\Traits\CommonFunction;
 use App\Traits\NotificationTrait;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use App\Http\Resources\Api\HobbyItemResource;
 
 class ProfileResource extends JsonResource
 {
@@ -59,13 +60,13 @@ class ProfileResource extends JsonResource
 
         // Voluntary support status (active ONE_TIME or unexpired MONTHLY)
         $isSupporter = $this->relationLoaded('voluntarySupports')
-            ? $this->voluntarySupports->contains(fn ($s) => $s->status === 'ACTIVE' && ($s->expires_at === null || $s->expires_at->isFuture()))
+            ? $this->voluntarySupports->contains(fn($s) => $s->status === 'ACTIVE' && ($s->expires_at === null || $s->expires_at->isFuture()))
             : $this->voluntarySupports()
-                ->where('status', 'ACTIVE')
-                ->where(function ($q) {
-                    $q->whereNull('expires_at')->orWhere('expires_at', '>', now());
-                })
-                ->exists();
+            ->where('status', 'ACTIVE')
+            ->where(function ($q) {
+                $q->whereNull('expires_at')->orWhere('expires_at', '>', now());
+            })
+            ->exists();
 
         return [
             'id' => $this->id,
@@ -225,6 +226,9 @@ class ProfileResource extends JsonResource
             'values' => $this->relationLoaded('hobbies')
                 ? HobbyItemResource::collection($this->hobbies->filter(fn($item) => ($item->hobby?->type ?? 1) == 5))
                 : [],
+
+            // Music Streaming Connections (Apple Music, Spotify, YouTube Music)
+            'music_connections' => MusicController::formatConnectionsForUser($this->resource),
 
             // Gallery
             'galleries' => GalleryResource::collection($this->whenLoaded('galleries')),

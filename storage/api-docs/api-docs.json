@@ -5629,6 +5629,214 @@
                 ]
             }
         },
+        "/api/profile/music": {
+            "get": {
+                "tags": [
+                    "Profile Music"
+                ],
+                "summary": "Get user's music streaming connections (Apple Music, Spotify, YouTube Music)",
+                "operationId": "getMusicConnections",
+                "responses": {
+                    "200": {
+                        "description": "Music connections retrieved successfully"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/profile/music/spotify/auth-url": {
+            "get": {
+                "tags": [
+                    "Profile Music"
+                ],
+                "summary": "Get Spotify OAuth authorization URL for connecting user's Spotify account",
+                "operationId": "getSpotifyAuthUrl",
+                "parameters": [
+                    {
+                        "name": "redirect_scheme",
+                        "in": "query",
+                        "description": "Optional mobile deep link to redirect back to after OAuth completes (e.g. joinpm://spotify-connected)",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Spotify OAuth URL generated"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/profile/music/youtube/auth-url": {
+            "get": {
+                "tags": [
+                    "Profile Music"
+                ],
+                "summary": "Get Google/YouTube OAuth authorization URL for connecting YouTube Music",
+                "operationId": "getYouTubeAuthUrl",
+                "parameters": [
+                    {
+                        "name": "redirect_scheme",
+                        "in": "query",
+                        "description": "Optional mobile deep link to redirect back to after OAuth completes (e.g. joinpm://youtube-connected)",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "YouTube OAuth URL generated"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/profile/music/connect": {
+            "post": {
+                "tags": [
+                    "Profile Music"
+                ],
+                "summary": "Connect Apple Music, Spotify, or YouTube Music to user profile",
+                "operationId": "connectMusicProvider",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "provider"
+                                ],
+                                "properties": {
+                                    "provider": {
+                                        "type": "string",
+                                        "enum": [
+                                            "apple_music",
+                                            "spotify",
+                                            "youtube_music"
+                                        ],
+                                        "example": "spotify"
+                                    },
+                                    "access_token": {
+                                        "description": "OAuth access token (Spotify / YouTube / Apple Music User Token)",
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "refresh_token": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "code": {
+                                        "description": "Optional Spotify authorization code to exchange",
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "redirect_uri": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "display_name": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "profile_url": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "top_artists": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object"
+                                        },
+                                        "nullable": true
+                                    },
+                                    "top_tracks": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object"
+                                        },
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Music provider connected successfully"
+                    },
+                    "422": {
+                        "description": "Validation failed"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/profile/music/disconnect": {
+            "post": {
+                "tags": [
+                    "Profile Music"
+                ],
+                "summary": "Disconnect a music provider from user profile",
+                "operationId": "disconnectMusicProvider",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "provider"
+                                ],
+                                "properties": {
+                                    "provider": {
+                                        "type": "string",
+                                        "enum": [
+                                            "apple_music",
+                                            "spotify",
+                                            "youtube_music"
+                                        ],
+                                        "example": "spotify"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Music provider disconnected successfully"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/notifications": {
             "get": {
                 "tags": [
@@ -9862,6 +10070,10 @@
         {
             "name": "Matching",
             "description": "Matching"
+        },
+        {
+            "name": "Profile Music",
+            "description": "Profile Music"
         },
         {
             "name": "Notifications",

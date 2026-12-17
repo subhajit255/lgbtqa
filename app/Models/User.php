@@ -200,6 +200,11 @@ class User extends Authenticatable
         return $this->hasMany(VoluntarySupport::class);
     }
 
+    public function musicConnections()
+    {
+        return $this->hasMany(UserMusicConnection::class);
+    }
+
     public function activeSubscription()
     {
         return $this->hasOne(UserSubscription::class)

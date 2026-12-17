@@ -24,6 +24,7 @@ use App\Http\Controllers\Api\HobbyController;
 use App\Http\Controllers\Api\InAppPurchaseController;
 use App\Http\Controllers\Api\KycController;
 use App\Http\Controllers\Api\MatchingController;
+use App\Http\Controllers\Api\MusicController;
 use App\Http\Controllers\Api\PostController;
 use App\Http\Controllers\Api\PostEngagementController;
 use App\Http\Controllers\Api\StatusController;
@@ -89,6 +90,8 @@ Route::post('/webhooks/google-play', [\App\Http\Controllers\Api\GooglePlayWebhoo
 Route::post('/webhooks/google', [\App\Http\Controllers\Api\GooglePlayWebhookController::class, 'handle'])->name('webhook.google');
 Route::post('/webhooks/apple-storekit', [\App\Http\Controllers\Api\AppleAppStoreWebhookController::class, 'handle'])->name('webhook.apple-storekit');
 Route::post('/webhooks/apple', [\App\Http\Controllers\Api\AppleAppStoreWebhookController::class, 'handle'])->name('webhook.apple');
+Route::get('/profile/music/spotify/callback', [MusicController::class, 'spotifyCallback'])->name('music.spotify.callback');
+Route::get('/profile/music/youtube/callback', [MusicController::class, 'youtubeCallback'])->name('music.youtube.callback');
 
 Route::middleware(['auth:api', \App\Http\Middleware\UpdateUserLastActivity::class])->group(function () {
     Route::controller(UserController::class)->group(function () {
@@ -222,20 +225,6 @@ Route::middleware(['auth:api', \App\Http\Middleware\UpdateUserLastActivity::clas
         Route::post('/{uuid}/report', [EventApiController::class, 'reportEvent']);
         Route::post('/{uuid}/remind', [EventReminderApiController::class, 'setReminder']);
         Route::post('/{uuid}/remove-reminder', [EventReminderApiController::class, 'removeReminder']);
-
-        // Backward compatibility fallback aliases for double-prefixed paths (/api/events/events/...)
-        Route::get('/events', [EventApiController::class, 'index']);
-        Route::post('/events/create', [EventApiController::class, 'store']);
-        Route::get('/events/{uuid}', [EventApiController::class, 'show']);
-        Route::post('/events/update/{uuid}', [EventApiController::class, 'update']);
-        Route::delete('/events/delete/{uuid}', [EventApiController::class, 'destroy']);
-        Route::post('/events/{uuid}/join', [EventApiController::class, 'toggleJoin']);
-        Route::post('/events/{uuid}/interest', [EventApiController::class, 'toggleInterest']);
-        Route::post('/events/{uuid}/save', [EventApiController::class, 'toggleSave']);
-        Route::post('/events/{uuid}/share', [EventApiController::class, 'shareEvent']);
-        Route::post('/events/{uuid}/report', [EventApiController::class, 'reportEvent']);
-        Route::post('/events/{uuid}/remind', [EventReminderApiController::class, 'setReminder']);
-        Route::post('/events/{uuid}/remove-reminder', [EventReminderApiController::class, 'removeReminder']);
     });
 
     // Community Routes
@@ -305,6 +294,15 @@ Route::middleware(['auth:api', \App\Http\Middleware\UpdateUserLastActivity::clas
     Route::post('/ghost-mode', [UserGeoMapController::class, 'toggleGhostMode']);
     Route::post('/profile/visit', [VisitorHistoryApiController::class, 'logVisit']);
     Route::get('/profile/visitors', [VisitorHistoryApiController::class, 'getVisitors']);
+
+    // Music Taste Connections (Apple Music, Spotify, YouTube Music)
+    Route::controller(MusicController::class)->prefix('profile/music')->group(function () {
+        Route::get('/', 'index');
+        Route::get('/spotify/auth-url', 'spotifyAuthUrl');
+        Route::get('/youtube/auth-url', 'youtubeAuthUrl');
+        Route::post('/connect', 'connect');
+        Route::post('/disconnect', 'disconnect');
+    });
 
     Route::get('/search', [SearchController::class, 'search'])->name('global.search');
 

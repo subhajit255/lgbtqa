@@ -214,6 +214,73 @@ class EventFullApiSuiteTest extends TestCase
         $resUninterest->assertJson(['status' => true, 'interested' => false]);
     }
 
+    public function test_join_and_interest_are_independent_and_counts_match_in_list_and_details()
+    {
+        $event = Event::create([
+            'title' => 'Independent Join Interest Event',
+            'event_date' => now()->addDays(2)->toDateString(),
+            'start_time' => '10:00 AM',
+            'location_string' => 'Venue',
+            'host_name' => 'Host',
+            'is_active' => 1,
+        ]);
+
+        // Mark interested, then join — both should remain active
+        $this->postJson("/api/events/{$event->uuid}/interest")
+            ->assertStatus(200)
+            ->assertJson(['status' => true, 'interested' => true]);
+
+        $this->postJson("/api/events/{$event->uuid}/join")
+            ->assertStatus(200)
+            ->assertJson(['status' => true, 'joined' => true]);
+
+        // Verify details endpoint
+        $this->getJson("/api/events/{$event->uuid}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.joined_count', 1)
+            ->assertJsonPath('data.interested_count', 1)
+            ->assertJsonPath('data.user_joined', true)
+            ->assertJsonPath('data.user_interested', true);
+
+        // Verify list endpoint
+        $listRes = $this->getJson('/api/events')
+            ->assertStatus(200);
+        $item = collect($listRes->json('data'))->firstWhere('uuid', $event->uuid);
+        $this->assertNotNull($item);
+        $this->assertSame(1, $item['joined_count']);
+        $this->assertSame(1, $item['interested_count']);
+        $this->assertTrue($item['user_joined']);
+        $this->assertTrue($item['user_interested']);
+
+        // Toggle join off — interested must remain true
+        $this->postJson("/api/events/{$event->uuid}/join")
+            ->assertStatus(200)
+            ->assertJson(['status' => true, 'joined' => false]);
+
+        $this->getJson("/api/events/{$event->uuid}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.joined_count', 0)
+            ->assertJsonPath('data.interested_count', 1)
+            ->assertJsonPath('data.user_joined', false)
+            ->assertJsonPath('data.user_interested', true);
+
+        // Join again, then toggle interest off — joined must remain true
+        $this->postJson("/api/events/{$event->uuid}/join")
+            ->assertStatus(200)
+            ->assertJson(['status' => true, 'joined' => true]);
+
+        $this->postJson("/api/events/{$event->uuid}/interest")
+            ->assertStatus(200)
+            ->assertJson(['status' => true, 'interested' => false]);
+
+        $this->getJson("/api/events/{$event->uuid}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.joined_count', 1)
+            ->assertJsonPath('data.interested_count', 0)
+            ->assertJsonPath('data.user_joined', true)
+            ->assertJsonPath('data.user_interested', false);
+    }
+
     public function test_toggle_save_event()
     {
         $event = Event::create([

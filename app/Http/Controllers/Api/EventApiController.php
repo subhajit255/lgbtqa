@@ -150,11 +150,11 @@ class EventApiController extends Controller
         $eventsPaginator = $query->latest('event_date')->paginate($perPage, ['*'], 'page_number', $page);
 
         $eventsPaginator->through(function ($event) use ($userId) {
-            $event->joined_count = $event->joinedUsers()->count();
-            $event->interested_count = $event->interestedUsers()->count();
-            
-            $event->user_joined = $event->joinedUsers()->where('user_id', $userId)->exists();
-            $event->user_interested = $event->interestedUsers()->where('user_id', $userId)->exists();
+            $event->joined_count = (int) $event->joinedUsers()->count();
+            $event->interested_count = (int) $event->interestedUsers()->count();
+
+            $event->user_joined = (bool) ($userId ? $event->joinedUsers()->where('users.id', $userId)->exists() : false);
+            $event->user_interested = (bool) ($userId ? $event->interestedUsers()->where('users.id', $userId)->exists() : false);
 
             return $event;
         });
@@ -207,11 +207,11 @@ class EventApiController extends Controller
             ], 404);
         }
 
-        $event->joined_count = $event->joinedUsers()->count();
-        $event->interested_count = $event->interestedUsers()->count();
-        
-        $event->user_joined = $event->joinedUsers()->where('user_id', $userId)->exists();
-        $event->user_interested = $event->interestedUsers()->where('user_id', $userId)->exists();
+        $event->joined_count = (int) $event->joinedUsers()->count();
+        $event->interested_count = (int) $event->interestedUsers()->count();
+
+        $event->user_joined = (bool) ($userId ? $event->joinedUsers()->where('users.id', $userId)->exists() : false);
+        $event->user_interested = (bool) ($userId ? $event->interestedUsers()->where('users.id', $userId)->exists() : false);
 
         // Include simple host details and attendees lists
         $event->joined_users = $event->joinedUsers()->select('users.id', 'users.name', 'users.profile_image')->get()->map(function($u) {
@@ -289,13 +289,7 @@ class EventApiController extends Controller
             ]);
         }
 
-        // If user is interested, remove interest state and change to joined
-        EventParticipant::where('event_id', $event->id)
-            ->where('user_id', $userId)
-            ->where('status', 'interested')
-            ->delete();
-
-        EventParticipant::create([
+        EventParticipant::firstOrCreate([
             'event_id' => $event->id,
             'user_id' => $userId,
             'status' => 'joined'
@@ -360,13 +354,7 @@ class EventApiController extends Controller
             ]);
         }
 
-        // If user is joined, remove joined state and change to interested
-        EventParticipant::where('event_id', $event->id)
-            ->where('user_id', $userId)
-            ->where('status', 'joined')
-            ->delete();
-
-        EventParticipant::create([
+        EventParticipant::firstOrCreate([
             'event_id' => $event->id,
             'user_id' => $userId,
             'status' => 'interested'
