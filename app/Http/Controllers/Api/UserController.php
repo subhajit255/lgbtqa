@@ -698,6 +698,9 @@ class UserController extends BaseController
             foreach ($camelCaseMappings as $camelKey => $snakeKey) {
                 if ($request->has($camelKey)) {
                     $value = $request->input($camelKey);
+                    if (($value === null || $value === '') && isset($profileData[$snakeKey]) && $profileData[$snakeKey] !== '' && $profileData[$snakeKey] !== null) {
+                        continue;
+                    }
                     if ($value === 'true') {
                         $value = 1;
                     } elseif ($value === 'false') {
@@ -746,11 +749,13 @@ class UserController extends BaseController
             if ($request->has('relationshipStatus')) {
                 $profileData['relationship_status'] = $request->input('relationshipStatus');
             }
-            if ($request->has('looking_for')) {
-                $profileData['what_i_am_looking_for'] = $request->input('looking_for');
-            }
-            if ($request->has('lookingFor')) {
-                $profileData['what_i_am_looking_for'] = $request->input('lookingFor');
+            if ($request->hasAny(['what_i_am_looking_for', 'looking_for', 'lookingFor'])) {
+                foreach (['what_i_am_looking_for', 'looking_for', 'lookingFor'] as $lookingForKey) {
+                    if ($request->filled($lookingForKey)) {
+                        $profileData['what_i_am_looking_for'] = $request->input($lookingForKey);
+                        break;
+                    }
+                }
             }
 
             $user->profile()->updateOrCreate(['user_id' => $id], $profileData);

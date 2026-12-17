@@ -15,6 +15,8 @@ use App\Models\PostMedia;
 use App\Traits\CommonFunction;
 use App\Traits\FeedRecommendationsTrait;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
@@ -272,7 +274,11 @@ class PostController extends BaseController
      */
     public function createPost(Request $request)
     {
-        $validator = Validator::make($request->all(), [
+        $input = $request->all();
+        $mediaFiles = $this->normalizeMediaInput($request, 'media');
+        $input['media'] = $mediaFiles;
+
+        $validator = Validator::make($input, [
             'title' => 'nullable|string|max:255',
             'description' => 'nullable|string',
             'visibility' => 'nullable|in:PUBLIC,FRIENDS,PRIVATE',
@@ -281,8 +287,8 @@ class PostController extends BaseController
             'media.*' => 'file|mimes:jpeg,png,jpg,gif,svg,mp4,mov,avi|max:102400', // 100MB limit
         ]);
 
-        $validator->after(function ($validator) use ($request) {
-            if (!$request->filled('description') && !$request->hasFile('media')) {
+        $validator->after(function ($validator) use ($request, $mediaFiles) {
+            if (!$request->filled('description') && empty($mediaFiles)) {
                 $validator->errors()->add('description', 'A post must have either text description or media files.');
             }
         });
@@ -312,8 +318,8 @@ class PostController extends BaseController
                 'status' => 'active',
             ]);
 
-            if ($request->hasFile('media')) {
-                foreach ($request->file('media') as $file) {
+            if (!empty($mediaFiles)) {
+                foreach ($mediaFiles as $file) {
                     $extension = $file->getClientOriginalExtension();
                     $fileType = in_array(strtolower($extension), ['mp4', 'mov', 'avi']) ? 'video' : 'image';
 
@@ -426,7 +432,13 @@ class PostController extends BaseController
      */
     public function updatePost(Request $request, $id)
     {
-        $validator = Validator::make($request->all(), [
+        $input = $request->all();
+        $newMediaFiles = $this->normalizeMediaInput($request, 'new_media');
+        $removeMediaIds = $this->normalizeIdArrayInput($request, 'remove_media');
+        $input['new_media'] = $newMediaFiles;
+        $input['remove_media'] = $removeMediaIds;
+
+        $validator = Validator::make($input, [
             'title' => 'nullable|string|max:255',
             'description' => 'nullable|string',
             'remove_media' => 'nullable|array',
@@ -467,8 +479,8 @@ class PostController extends BaseController
             ]);
 
             // Handle removing old media
-            if ($request->has('remove_media') && is_array($request->remove_media)) {
-                $mediaToRemove = PostMedia::whereIn('id', $request->remove_media)
+            if (!empty($removeMediaIds)) {
+                $mediaToRemove = PostMedia::whereIn('id', $removeMediaIds)
                     ->where('post_id', $post->id)
                     ->get();
 
@@ -482,8 +494,8 @@ class PostController extends BaseController
             }
 
             // Handle adding new media
-            if ($request->hasFile('new_media')) {
-                foreach ($request->file('new_media') as $file) {
+            if (!empty($newMediaFiles)) {
+                foreach ($newMediaFiles as $file) {
                     $extension = $file->getClientOriginalExtension();
                     $fileType = in_array(strtolower($extension), ['mp4', 'mov', 'avi']) ? 'video' : 'image';
 
@@ -641,5 +653,53 @@ class PostController extends BaseController
         } catch (\Exception $e) {
             return $this->responseJson(false, 500, 'Failed to retrieve user feed.', ['error' => $e->getMessage()]);
         }
+    }
+
+    /**
+     * Normalize optional uploaded media input so empty form-data values are treated as null.
+     */
+    private function normalizeMediaInput(Request $request, string $key): mixed
+    {
+        $files = $request->file($key);
+
+        if ($files instanceof UploadedFile) {
+            return [$files];
+        }
+
+        if (is_array($files)) {
+            $filtered = array_values(array_filter($files, fn ($file) => $file instanceof UploadedFile));
+            return empty($filtered) ? null : $filtered;
+        }
+
+        $raw = $request->input($key);
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+
+        if (is_array($raw)) {
+            $filtered = array_values(array_filter($raw, fn ($item) => $item !== null && $item !== ''));
+            return empty($filtered) ? null : $filtered;
+        }
+
+        return $raw;
+    }
+
+    /**
+     * Normalize optional ID array input so empty form-data values are treated as null.
+     */
+    private function normalizeIdArrayInput(Request $request, string $key): mixed
+    {
+        $raw = $request->input($key);
+
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+
+        if (is_array($raw)) {
+            $filtered = array_values(array_filter($raw, fn ($item) => $item !== null && $item !== ''));
+            return empty($filtered) ? null : $filtered;
+        }
+
+        return $raw;
     }
 }
