@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\UserSwipe;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class MatchingController extends BaseController
 {
@@ -56,18 +57,23 @@ class MatchingController extends BaseController
         $excludedIds = array_merge([$user->id], $swipedUserIds, $blockedUserIds);
 
         $query = User::with(['profile', 'userLocation', 'galleries'])
-            ->whereNotIn('id', $excludedIds);
+            ->whereNotIn('users.id', $excludedIds);
 
         if ($tab === 'nearby') {
             $currentUserLocation = $user->userLocation;
 
             if ($currentUserLocation && $currentUserLocation->lat && $currentUserLocation->lng) {
-                $lat = $currentUserLocation->lat;
-                $lng = $currentUserLocation->lng;
+                $lat = (float) $currentUserLocation->lat;
+                $lng = (float) $currentUserLocation->lng;
 
-                // Haversine formula to order by distance
+                // Haversine formula to order by distance (clamped to avoid acos domain errors)
+                $cosExpr = "cos(radians(?)) * cos(radians(user_locations.lat)) * cos(radians(user_locations.lng) - radians(?)) + sin(radians(?)) * sin(radians(user_locations.lat))";
+                $clampExpr = DB::getDriverName() === 'sqlite'
+                    ? "min(1, max(-1, {$cosExpr}))"
+                    : "least(1, greatest(-1, {$cosExpr}))";
+
                 $query->join('user_locations', 'users.id', '=', 'user_locations.user_id')
-                    ->selectRaw("users.*, ( 6371 * acos( cos( radians(?) ) * cos( radians( user_locations.lat ) ) * cos( radians( user_locations.lng ) - radians(?) ) + sin( radians(?) ) * sin( radians( user_locations.lat ) ) ) ) AS distance", [$lat, $lng, $lat])
+                    ->selectRaw("users.*, (6371 * acos({$clampExpr})) AS distance", [$lat, $lng, $lat])
                     ->orderBy('distance');
             } else {
                 // Fallback if current user has no location, just show users with locations
