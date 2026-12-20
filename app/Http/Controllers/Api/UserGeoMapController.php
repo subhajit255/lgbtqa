@@ -447,6 +447,101 @@ class UserGeoMapController extends BaseController
 
     /**
      * @OA\Get(
+     *     path="/api/map/nearby-users",
+     *     summary="Get up to 5 nearby users within a 20km radius (image, name, gender only)",
+     *     tags={"Map"},
+     *     security={{"bearerAuth":{}}},
+     *     @OA\Parameter(name="latitude", in="query", required=false, @OA\Schema(type="number", format="float"), description="Latitude of center point (falls back to saved location)"),
+     *     @OA\Parameter(name="longitude", in="query", required=false, @OA\Schema(type="number", format="float"), description="Longitude of center point (falls back to saved location)"),
+     *     @OA\Response(
+     *         response=200,
+     *         description="Nearby users retrieved successfully",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="status", type="boolean", example=true),
+     *             @OA\Property(property="response_code", type="integer", example=200),
+     *             @OA\Property(property="message", type="string", example="Nearby users retrieved successfully"),
+     *             @OA\Property(
+     *                 property="data",
+     *                 type="array",
+     *                 @OA\Items(
+     *                     type="object",
+     *                     @OA\Property(property="profile_image", type="string"),
+     *                     @OA\Property(property="name", type="string"),
+     *                     @OA\Property(property="gender", type="integer", nullable=true)
+     *                 )
+     *             )
+     *         )
+     *     ),
+     *     @OA\Response(response=401, description="Unauthorized"),
+     *     @OA\Response(response=422, description="Latitude and longitude required")
+     * )
+     */
+    public function getNearbyUsersPreview(Request $request)
+    {
+        $user = auth()->user();
+        if (!$user) {
+            return $this->responseJson(false, 401, 'Unauthorized', []);
+        }
+
+        $lat = $request->input('latitude') ?? $request->input('lat');
+        $lng = $request->input('longitude') ?? $request->input('lng');
+
+        if ($lat === null || $lat === '' || $lng === null || $lng === '') {
+            $userLocation = UserLocation::query()->where('user_id', $user->id)->first();
+            if ($userLocation && $userLocation->lat !== null && $userLocation->lng !== null) {
+                $lat = $userLocation->lat;
+                $lng = $userLocation->lng;
+            } else {
+                return $this->responseJson(false, 422, 'Latitude and longitude are required or you must update your location first.', []);
+            }
+        }
+
+        $lat = (float) $lat;
+        $lng = (float) $lng;
+        $radiusKm = 20;
+
+        // Haversine formula in kilometers
+        $cosExpr = "cos(radians(?)) * cos(radians(user_locations.lat)) * cos(radians(user_locations.lng) - radians(?)) + sin(radians(?)) * sin(radians(user_locations.lat))";
+        $clampExpr = DB::getDriverName() === 'sqlite'
+            ? "min(1, max(-1, {$cosExpr}))"
+            : "least(1, greatest(-1, {$cosExpr}))";
+        $haversine = "(6371 * acos({$clampExpr}))";
+
+        $nearbyUsers = User::query()
+            ->selectRaw("users.*, {$haversine} as distance", [$lat, $lng, $lat])
+            ->join('user_locations', 'users.id', '=', 'user_locations.user_id')
+            ->where('users.id', '!=', $user->id)
+            ->where('users.is_active', 1)
+            ->where('users.is_blocked', 0)
+            ->whereRaw("{$haversine} <= ?", [$lat, $lng, $lat, $radiusKm])
+            ->whereNotIn('users.id', function ($q) use ($user) {
+                $q->select('blocked_user_id')->from('user_blocks')->where('user_id', $user->id);
+            })
+            ->whereNotIn('users.id', function ($q) use ($user) {
+                $q->select('user_id')->from('user_blocks')->where('blocked_user_id', $user->id);
+            })
+            ->whereHas('profile', function ($q) {
+                $q->where('guest_mode', 0)
+                    ->where('no_one_at_all', 0);
+            })
+            ->with('profile:id,user_id,display_name,gender')
+            ->orderBy('distance', 'asc')
+            ->take(5)
+            ->get()
+            ->map(function ($nearbyUser) {
+                return [
+                    'profile_image' => $nearbyUser->image_path,
+                    'name'          => $nearbyUser->name,
+                    'gender'        => $nearbyUser->profile?->gender ?? null,
+                ];
+            })
+            ->values();
+
+        return $this->responseJson(true, 200, 'Nearby users retrieved successfully', $nearbyUsers);
+    }
+
+    /**
+     * @OA\Get(
      *     path="/api/map/events",
      *     summary="Get nearby active and upcoming events on the map based on proximity",
      *     tags={"Map"},
