@@ -68,6 +68,9 @@ class ProfileResource extends JsonResource
             })
             ->exists();
 
+        $linkedPartner = \App\Models\PartnerLink::summaryForProfile($this->resource, auth()->user());
+        $relationshipStatus = $this->profile?->relationship_status ?? ($linkedPartner['relationship_status'] ?? null);
+
         return [
             'id' => $this->id,
             'uuid' => $this->uuid,
@@ -99,9 +102,9 @@ class ProfileResource extends JsonResource
             'orientation' => $this->profile?->orientation ?? null,
             'dating_preferences' => is_string($this->profile?->dating_preferences) ? (json_decode($this->profile->dating_preferences, true) ?: array_filter(explode(',', $this->profile->dating_preferences))) : null,
             'dating_preferances' => is_string($this->profile?->dating_preferences) ? (json_decode($this->profile->dating_preferences, true) ?: array_filter(explode(',', $this->profile->dating_preferences))) : null,
-            'relationship_status' => $this->profile?->relationship_status ?? null,
-            'relationshipStatus' => $this->profile?->relationship_status ?? null,
-            'linked_partner' => \App\Models\PartnerLink::summaryForProfile($this->resource, auth()->user()),
+            'relationship_status' => $relationshipStatus,
+            'relationshipStatus' => $relationshipStatus,
+            'linked_partner' => $linkedPartner,
             'what_i_am_looking_for' => $this->formatLookingFor($this->profile?->what_i_am_looking_for),
             'looking_for' => $this->formatLookingFor($this->profile?->what_i_am_looking_for),
             'lookingFor' => $this->formatLookingFor($this->profile?->what_i_am_looking_for),

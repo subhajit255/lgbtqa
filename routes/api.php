@@ -6,6 +6,7 @@ use \App\Http\Controllers\Api\EventApiController;
 use \App\Http\Controllers\Api\LocationApiController;
 use \App\Http\Controllers\Api\NotificationController;
 use \App\Http\Controllers\Api\PartnerApiController;
+use \App\Http\Controllers\Api\PartnerLinkController;
 use \App\Http\Controllers\Api\SearchController;
 use \App\Http\Controllers\Api\SubscriptionApiController;
 use \App\Http\Controllers\Api\SupportController;
@@ -32,6 +33,7 @@ use App\Http\Controllers\Api\UserController;
 use App\Http\Controllers\Api\UserGeoMapController;
 use App\Http\Controllers\Api\VisitorHistoryApiController;
 use Illuminate\Support\Facades\Route;
+
 
 
 
@@ -290,7 +292,7 @@ Route::middleware(['auth:api', \App\Http\Middleware\UpdateUserLastActivity::clas
     });
 
     // Mutual Romantic Partner Profile Linking (Facebook-style)
-    Route::controller(\App\Http\Controllers\Api\PartnerLinkController::class)->prefix('relationship/partner')->group(function () {
+    Route::controller(PartnerLinkController::class)->prefix('relationship/partner')->group(function () {
         Route::get('search', 'search');
         Route::post('request', 'sendRequest');
         Route::get('requests', 'requests');

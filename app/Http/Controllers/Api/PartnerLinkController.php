@@ -304,14 +304,18 @@ class PartnerLinkController extends BaseController
                 'responded_at' => now(),
             ]);
 
-        // Sync relationship_status on partner profiles if provided on the link
+        // Sync relationship_status on partner profiles if provided on the link (create profile row if missing)
         if ($link->relationship_status) {
-            if ($link->requester?->profile) {
-                $link->requester->profile->update(['relationship_status' => $link->relationship_status]);
+            if ($link->requester) {
+                $link->requester->profile()->updateOrCreate(
+                    ['user_id' => $link->requester->id],
+                    ['relationship_status' => $link->relationship_status]
+                );
             }
-            if ($user->profile) {
-                $user->profile->update(['relationship_status' => $link->relationship_status]);
-            }
+            $user->profile()->updateOrCreate(
+                ['user_id' => $user->id],
+                ['relationship_status' => $link->relationship_status]
+            );
         }
 
         $acceptorName = $user->profile?->display_name ?: $user->name;
