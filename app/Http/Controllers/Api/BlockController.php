@@ -115,6 +115,9 @@ class BlockController extends BaseController
             'blocked_user_id' => $user_id
         ]);
 
+        // Automatically unlink any pending or accepted romantic partner link
+        \App\Models\PartnerLink::unlinkBetween($user->id, (int) $user_id);
+
         return $this->responseJson(true, 200, 'User blocked successfully.', []);
     }
 

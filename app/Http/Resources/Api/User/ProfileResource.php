@@ -101,6 +101,7 @@ class ProfileResource extends JsonResource
             'dating_preferances' => is_string($this->profile?->dating_preferences) ? (json_decode($this->profile->dating_preferences, true) ?: array_filter(explode(',', $this->profile->dating_preferences))) : null,
             'relationship_status' => $this->profile?->relationship_status ?? null,
             'relationshipStatus' => $this->profile?->relationship_status ?? null,
+            'linked_partner' => \App\Models\PartnerLink::summaryForProfile($this->resource, auth()->user()),
             'what_i_am_looking_for' => $this->formatLookingFor($this->profile?->what_i_am_looking_for),
             'looking_for' => $this->formatLookingFor($this->profile?->what_i_am_looking_for),
             'lookingFor' => $this->formatLookingFor($this->profile?->what_i_am_looking_for),
@@ -236,6 +237,7 @@ class ProfileResource extends JsonResource
             // KYC Verification
             'kyc_verification' => $this->kycVerification ? [
                 'status' => $this->kycVerification->status,
+                'hide_badge' => (bool) $this->kycVerification->hide_badge,
                 'badge_style' => $this->kycVerification->badgeStyle ? [
                     'id' => $this->kycVerification->badgeStyle->id,
                     'name' => $this->kycVerification->badgeStyle->name,
@@ -248,6 +250,7 @@ class ProfileResource extends JsonResource
                 ] : null,
             ] : [
                 'status' => 'not uploaded yet',
+                'hide_badge' => false,
                 'badge_style' => null,
                 'badge_color' => null,
             ],

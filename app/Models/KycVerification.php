@@ -16,7 +16,12 @@ class KycVerification extends Model
         'identity_image',
         'badge_style_id',
         'badge_color_id',
+        'hide_badge',
         'status',
+    ];
+
+    protected $casts = [
+        'hide_badge' => 'boolean',
     ];
 
     public function user()

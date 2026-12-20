@@ -28,7 +28,8 @@ class KycController extends Controller
      *                 @OA\Property(property="govt_id_image", type="string", format="binary", description="Government ID Image (max 100MB, format: jpeg/png/webp)"),
      *                 @OA\Property(property="identity_image", type="string", format="binary", description="Identity/Selfie Image (max 100MB, format: jpeg/png/webp)"),
      *                 @OA\Property(property="badge_style_id", type="integer", description="ID of the desired Badge Style"),
-     *                 @OA\Property(property="badge_color_id", type="integer", description="ID of the desired Badge Color")
+     *                 @OA\Property(property="badge_color_id", type="integer", description="ID of the desired Badge Color"),
+     *                 @OA\Property(property="hide_badge", type="boolean", description="Whether to hide the verification badge on profile (default: false)")
      *             )
      *         )
      *     ),
@@ -70,11 +71,20 @@ class KycController extends Controller
         // Check if user already has an existing KYC record (whether pending, approved, or rejected)
         $existingKyc = KycVerification::where('user_id', $user->id)->first();
 
-        $validator = Validator::make($request->all(), [
+        $input = $request->all();
+        if ($request->has('hide_badge') && $request->input('hide_badge') !== null && $request->input('hide_badge') !== '') {
+            $parsedHideBadge = filter_var($request->input('hide_badge'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($parsedHideBadge !== null) {
+                $input['hide_badge'] = $parsedHideBadge;
+            }
+        }
+
+        $validator = Validator::make($input, [
             'govt_id_image' => $existingKyc ? 'nullable|image|mimes:jpeg,png,jpg,webp|max:102400' : 'required|image|mimes:jpeg,png,jpg,webp|max:102400',
             'identity_image' => $existingKyc ? 'nullable|image|mimes:jpeg,png,jpg,webp|max:102400' : 'required|image|mimes:jpeg,png,jpg,webp|max:102400',
             'badge_style_id' => 'required|exists:badge_styles,id',
             'badge_color_id' => 'required|exists:badge_colors,id',
+            'hide_badge' => 'nullable|boolean',
         ]);
 
         if ($validator->fails()) {
@@ -119,12 +129,17 @@ class KycController extends Controller
             $image->move(storage_path('app/public/kyc'), $identityImageName);
         }
 
+        $hideBadge = $request->has('hide_badge') && array_key_exists('hide_badge', $input) && is_bool($input['hide_badge'])
+            ? $input['hide_badge']
+            : ($existingKyc ? (bool) $existingKyc->hide_badge : false);
+
         if ($existingKyc) {
             $existingKyc->update([
                 'govt_id_image' => $govtIdImageName,
                 'identity_image' => $identityImageName,
                 'badge_style_id' => $request->badge_style_id,
                 'badge_color_id' => $request->badge_color_id,
+                'hide_badge' => $hideBadge,
                 'status' => 'pending',
             ]);
             $kyc = $existingKyc;
@@ -143,6 +158,7 @@ class KycController extends Controller
                 'identity_image' => $identityImageName,
                 'badge_style_id' => $request->badge_style_id,
                 'badge_color_id' => $request->badge_color_id,
+                'hide_badge' => $hideBadge,
                 'status' => 'pending',
             ]);
 

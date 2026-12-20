@@ -5143,6 +5143,10 @@
                                     "badge_color_id": {
                                         "description": "ID of the desired Badge Color",
                                         "type": "integer"
+                                    },
+                                    "hide_badge": {
+                                        "description": "Whether to hide the verification badge on profile (default: false)",
+                                        "type": "boolean"
                                     }
                                 },
                                 "type": "object"
@@ -6062,6 +6066,269 @@
                 ]
             }
         },
+        "/api/relationship/partner/search": {
+            "get": {
+                "tags": [
+                    "Relationship Partner Link"
+                ],
+                "summary": "Search eligible users to link as romantic partner",
+                "operationId": "ba9d327f8aeadb181b52bd5412c52743",
+                "parameters": [
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 15
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Eligible users retrieved successfully"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/relationship/partner/request": {
+            "post": {
+                "tags": [
+                    "Relationship Partner Link"
+                ],
+                "summary": "Send a mutual romantic partner link request",
+                "operationId": "4e64c2fa1acd4275fddfcca23e733dfe",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "partner_user_id"
+                                ],
+                                "properties": {
+                                    "partner_user_id": {
+                                        "type": "integer",
+                                        "example": 12
+                                    },
+                                    "relationship_status": {
+                                        "type": "integer",
+                                        "example": 3,
+                                        "nullable": true
+                                    },
+                                    "show_on_profile": {
+                                        "type": "boolean",
+                                        "example": true,
+                                        "nullable": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Partner link request sent"
+                    },
+                    "400": {
+                        "description": "Invalid request"
+                    },
+                    "403": {
+                        "description": "Not allowed due to privacy or age cohort"
+                    },
+                    "404": {
+                        "description": "User not found"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/relationship/partner/requests": {
+            "get": {
+                "tags": [
+                    "Relationship Partner Link"
+                ],
+                "summary": "List incoming and outgoing pending partner link requests",
+                "operationId": "ea22504924b39982fcec506e7b86390e",
+                "responses": {
+                    "200": {
+                        "description": "Requests retrieved successfully"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/relationship/partner/{id}/accept": {
+            "post": {
+                "tags": [
+                    "Relationship Partner Link"
+                ],
+                "summary": "Accept an incoming partner link request",
+                "operationId": "6c70a30bf00bff0c968aedffe364b44b",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Partner link accepted"
+                    },
+                    "400": {
+                        "description": "Already linked"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "description": "Request not found"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/relationship/partner/{id}/decline": {
+            "post": {
+                "tags": [
+                    "Relationship Partner Link"
+                ],
+                "summary": "Decline an incoming partner link request (or cancel outgoing)",
+                "operationId": "034d96aafe39a251f3e04e893ad1c23a",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Request declined"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "description": "Request not found"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/relationship/partner/visibility": {
+            "post": {
+                "tags": [
+                    "Relationship Partner Link"
+                ],
+                "summary": "Toggle Show on profile visibility for current user's linked partner",
+                "operationId": "749379c81c3ba9f683309a7f2d5cb6cf",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "show_on_profile"
+                                ],
+                                "properties": {
+                                    "show_on_profile": {
+                                        "type": "boolean",
+                                        "example": true
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Visibility updated"
+                    },
+                    "404": {
+                        "description": "No active linked partner"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/relationship/partner/{id}": {
+            "delete": {
+                "tags": [
+                    "Relationship Partner Link"
+                ],
+                "summary": "Unlink an active partner link (removes from both profiles)",
+                "operationId": "f4dc410785199f8e0028ed4f6e996798",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Partner unlinked"
+                    },
+                    "403": {
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "description": "Link not found"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/posts/feed": {
             "get": {
                 "tags": [
@@ -6089,6 +6356,77 @@
                         "schema": {
                             "type": "integer",
                             "default": 15
+                        }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "Sort feed posts (newest, oldest, popular, most_loved, most_commented). Defaults to newest.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "newest",
+                            "enum": [
+                                "newest",
+                                "oldest",
+                                "popular",
+                                "most_loved",
+                                "most_commented"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "order",
+                        "in": "query",
+                        "description": "Sort direction override (asc or desc) for date-based sorting",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "asc",
+                                "desc"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "post_category_id",
+                        "in": "query",
+                        "description": "Filter posts by category ID",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "description": "Search posts by title or description",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "visibility",
+                        "in": "query",
+                        "description": "Filter posts by visibility (PUBLIC, FRIENDS, PRIVATE)",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "PUBLIC",
+                                "FRIENDS",
+                                "PRIVATE"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "has_media",
+                        "in": "query",
+                        "description": "Filter posts that have media (true/1) or text-only (false/0)",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean"
                         }
                     }
                 ],
@@ -10186,6 +10524,10 @@
         {
             "name": "Partners",
             "description": "Partners"
+        },
+        {
+            "name": "Relationship Partner Link",
+            "description": "Relationship Partner Link"
         },
         {
             "name": "Posts",

@@ -49,6 +49,48 @@ class PostController extends BaseController
      *
      *         @OA\Schema(type="integer", default=15)
      *     ),
+     *     @OA\Parameter(
+     *         name="sort",
+     *         in="query",
+     *         description="Sort feed posts (newest, oldest, popular, most_loved, most_commented). Defaults to newest.",
+     *         required=false,
+     *         @OA\Schema(type="string", enum={"newest", "oldest", "popular", "most_loved", "most_commented"}, default="newest")
+     *     ),
+     *     @OA\Parameter(
+     *         name="order",
+     *         in="query",
+     *         description="Sort direction override (asc or desc) for date-based sorting",
+     *         required=false,
+     *         @OA\Schema(type="string", enum={"asc", "desc"})
+     *     ),
+     *     @OA\Parameter(
+     *         name="post_category_id",
+     *         in="query",
+     *         description="Filter posts by category ID",
+     *         required=false,
+     *         @OA\Schema(type="integer")
+     *     ),
+     *     @OA\Parameter(
+     *         name="search",
+     *         in="query",
+     *         description="Search posts by title or description",
+     *         required=false,
+     *         @OA\Schema(type="string")
+     *     ),
+     *     @OA\Parameter(
+     *         name="visibility",
+     *         in="query",
+     *         description="Filter posts by visibility (PUBLIC, FRIENDS, PRIVATE)",
+     *         required=false,
+     *         @OA\Schema(type="string", enum={"PUBLIC", "FRIENDS", "PRIVATE"})
+     *     ),
+     *     @OA\Parameter(
+     *         name="has_media",
+     *         in="query",
+     *         description="Filter posts that have media (true/1) or text-only (false/0)",
+     *         required=false,
+     *         @OA\Schema(type="boolean")
+     *     ),
      *
      *     @OA\Response(
      *         response=200,
@@ -132,8 +174,9 @@ class PostController extends BaseController
 
             $currentUser = $request->user();
 
-            // Fetch posts ordered by created_at descending (recent first)
-            $posts = Post::with(['user.profile', 'user.kycVerification', 'media', 'loves', 'comments', 'stars', 'emojis'])
+            // Base query: active posts from current user and accepted friends
+            $query = Post::with(['user.profile', 'user.kycVerification', 'media', 'loves', 'comments', 'stars', 'emojis'])
+                ->withCount(['loves', 'comments', 'stars', 'emojis'])
                 ->where('status', 'active')
                 ->where(function ($query) use ($currentUser) {
                     $query->whereIn('user_id', function ($q) use ($currentUser) {
@@ -144,9 +187,75 @@ class PostController extends BaseController
                                     ->where('friend_id', $currentUser->id)->where('status', 'accepted')
                             );
                     })->orWhere('user_id', $currentUser->id);
-                })
-                ->latest()
-                ->paginate($perPage);
+                });
+
+            // Optional filters
+            $categoryId = $request->input('post_category_id') ?? $request->input('category_id');
+            if ($categoryId !== null && $categoryId !== '') {
+                $query->where('post_category_id', (int) $categoryId);
+            }
+
+            if ($request->filled('search')) {
+                $search = $request->input('search');
+                $query->where(function ($q) use ($search) {
+                    $q->where('title', 'like', "%{$search}%")
+                        ->orWhere('description', 'like', "%{$search}%");
+                });
+            }
+
+            if ($request->filled('visibility')) {
+                $visibility = strtoupper(trim((string) $request->input('visibility')));
+                if (in_array($visibility, ['PUBLIC', 'FRIENDS', 'PRIVATE'], true)) {
+                    $query->where('visibility', $visibility);
+                }
+            }
+
+            if ($request->has('has_media') && $request->input('has_media') !== null && $request->input('has_media') !== '') {
+                $hasMedia = filter_var($request->input('has_media'), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+                if ($hasMedia === true) {
+                    $query->has('media');
+                } elseif ($hasMedia === false) {
+                    $query->doesntHave('media');
+                }
+            }
+
+            // Optional sorting (defaults to newest / created_at desc)
+            $sort = strtolower(trim((string) ($request->input('sort') ?? $request->input('order_by') ?? 'newest')));
+            $order = strtolower(trim((string) $request->input('order', '')));
+            $direction = in_array($order, ['asc', 'desc'], true) ? $order : null;
+
+            switch ($sort) {
+                case 'oldest':
+                    $query->orderBy('created_at', $direction ?? 'asc')->orderBy('id', $direction ?? 'asc');
+                    break;
+                case 'popular':
+                case 'trending':
+                case 'most_engaged':
+                    $popularitySql = '((SELECT COUNT(*) FROM post_loves WHERE post_loves.post_id = posts.id) '
+                        . '+ (SELECT COUNT(*) FROM post_comments WHERE post_comments.post_id = posts.id) '
+                        . '+ (SELECT COUNT(*) FROM post_stars WHERE post_stars.post_id = posts.id) '
+                        . '+ (SELECT COUNT(*) FROM post_emojis WHERE post_emojis.post_id = posts.id))';
+                    $query->orderByRaw("{$popularitySql} " . ($direction === 'asc' ? 'ASC' : 'DESC'))
+                        ->orderBy('created_at', 'desc');
+                    break;
+                case 'most_loved':
+                case 'most_liked':
+                    $query->orderBy('loves_count', $direction ?? 'desc')
+                        ->orderBy('created_at', 'desc');
+                    break;
+                case 'most_commented':
+                    $query->orderBy('comments_count', $direction ?? 'desc')
+                        ->orderBy('created_at', 'desc');
+                    break;
+                case 'newest':
+                case 'latest':
+                case 'recent':
+                default:
+                    $query->orderBy('created_at', $direction ?? 'desc')->orderBy('id', $direction ?? 'desc');
+                    break;
+            }
+
+            $posts = $query->paginate($perPage);
 
             $postsResource = PostResource::collection($posts);
 

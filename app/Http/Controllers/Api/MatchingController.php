@@ -379,6 +379,9 @@ class MatchingController extends BaseController
      */
     public function userDetails($id)
     {
+        $viewer = Auth::user();
+        $viewer?->loadMissing('profile');
+
         $user = User::with(['profile', 'userLocation', 'galleries'])->find($id);
 
         if (!$user) {
@@ -387,6 +390,11 @@ class MatchingController extends BaseController
                 'message' => 'User not found'
             ], 404);
         }
+
+        $user->setAttribute(
+            'linked_partner',
+            \App\Models\PartnerLink::summaryForProfile($user, $viewer)
+        );
 
         return response()->json([
             'status' => 'success',

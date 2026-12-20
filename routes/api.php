@@ -289,6 +289,17 @@ Route::middleware(['auth:api', \App\Http\Middleware\UpdateUserLastActivity::clas
         Route::post('request', 'request');
     });
 
+    // Mutual Romantic Partner Profile Linking (Facebook-style)
+    Route::controller(\App\Http\Controllers\Api\PartnerLinkController::class)->prefix('relationship/partner')->group(function () {
+        Route::get('search', 'search');
+        Route::post('request', 'sendRequest');
+        Route::get('requests', 'requests');
+        Route::post('{id}/accept', 'accept');
+        Route::post('{id}/decline', 'decline');
+        Route::post('visibility', 'toggleVisibility');
+        Route::delete('{id}', 'unlink');
+    });
+
     // Profile Visits & Privacy
     Route::post('/toggle-hide-visits', [UserController::class, 'toggleHideMyVisits']);
     Route::post('/ghost-mode', [UserGeoMapController::class, 'toggleGhostMode']);
