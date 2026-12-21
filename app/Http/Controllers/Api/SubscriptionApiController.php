@@ -14,14 +14,12 @@ use App\Models\Plan;
 use App\Models\User;
 use App\Models\UserSubscription;
 use Illuminate\Http\Request;
-use Stripe\Checkout\Session as StripeSession;
-use Stripe\Stripe;
 
 use App\Traits\PaymentCoreTrait;
 
 class SubscriptionApiController extends BaseController
 {
-    use \App\Traits\StripeHelper, PaymentCoreTrait;
+    use PaymentCoreTrait;
 
     /**
      * @OA\Get(
@@ -74,7 +72,7 @@ class SubscriptionApiController extends BaseController
             ->get();
 
         $formattedPlans = $plans->map(function ($plan, $index) {
-            $productId = $plan->google_product_id ?? $plan->apple_product_id ?? $plan->stripe_product_id;
+            $productId = $plan->google_product_id ?? $plan->apple_product_id;
 
             // Determine slug ID e.g. essential_monthly, plus_monthly, premium_monthly
             $id = $productId ? str_replace('pm_', '', $productId) : 'plan_' . $plan->id;
@@ -316,164 +314,7 @@ class SubscriptionApiController extends BaseController
             return $this->responseJson(false, 400, 'Payment method is required for paid purchases.', []);
         }
 
-        if ($plan && !$plan->stripe_price_id && !$isOneTime) {
-            return $this->responseJson(false, 400, 'This plan cannot be purchased via Stripe right now.', []);
-        }
-
-        Stripe::setApiKey(config('services.stripe.secret'));
-        $idempotencyKey = $request->idempotency_key ?? Str::uuid()->toString();
-
-        DB::beginTransaction();
-
-        try {
-            if (!$user->stripe_customer_id) {
-                // Create customer with payment method
-                $customer = $this->createCustomer($user->email, $user->name, [
-                    'payment_method' => $request->payment_method_id,
-                    'invoice_settings' => ['default_payment_method' => $request->payment_method_id],
-                ]);
-
-                $user->stripe_customer_id = $customer->id;
-                $user->save();
-            } else {
-                // Customer exists, attach payment method
-                $paymentMethod = \Stripe\PaymentMethod::retrieve($request->payment_method_id);
-                $paymentMethod->attach(['customer' => $user->stripe_customer_id]);
-
-                \Stripe\Customer::update($user->stripe_customer_id, [
-                    'invoice_settings' => ['default_payment_method' => $request->payment_method_id]
-                ]);
-            }
-
-            if ($isOneTime) {
-                $paymentIntent = \Stripe\PaymentIntent::create([
-                    'amount' => (int)($price * 100),
-                    'currency' => strtolower($currency),
-                    'customer' => $user->stripe_customer_id,
-                    'payment_method' => $request->payment_method_id,
-                    'off_session' => true,
-                    'confirm' => true,
-                    'description' => "One-time payment for {$name}",
-                ], ['idempotency_key' => $idempotencyKey]);
-
-                if ($paymentIntent->status !== 'succeeded') {
-                    throw new \Exception("Payment failed with status: " . $paymentIntent->status);
-                }
-
-                $record = null;
-                if ($plan) {
-                    $record = $this->grantSubscription(
-                        $user,
-                        $plan,
-                        'stripe',
-                        ['stripe_customer_id' => $user->stripe_customer_id],
-                        'ACTIVE',
-                        now(),
-                        null
-                    );
-                    // Explicitly set auto_renew to false for one-time
-                    $record->update(['auto_renew' => false]);
-                } else {
-                    $record = $this->grantVoluntarySupport(
-                        $user,
-                        $price,
-                        $currency,
-                        'stripe',
-                        ['stripe_payment_intent_id' => $paymentIntent->id],
-                        'ACTIVE'
-                    );
-                }
-
-                $this->logTransaction(
-                    $user,
-                    $paymentIntent->id,
-                    'stripe',
-                    'one_time',
-                    $price,
-                    $currency,
-                    'completed',
-                    'One-time payment for: ' . $name,
-                    $idempotencyKey,
-                    $request->payment_method_id
-                );
-            } else {
-                $stripeSubscription = \Stripe\Subscription::create([
-                    'customer' => $user->stripe_customer_id,
-                    'items' => [
-                        ['price' => $plan->stripe_price_id],
-                    ],
-                    'expand' => ['latest_invoice.payment_intent'],
-                ], ['idempotency_key' => $idempotencyKey]);
-
-                $isActive = in_array($stripeSubscription->status, ['active', 'trialing']);
-
-                if ($isActive) {
-                    UserSubscription::where('user_id', $user->id)->update(['status' => 'CANCELLED']);
-                }
-
-                $subscription = $this->grantSubscription(
-                    $user,
-                    $plan,
-                    'stripe',
-                    [
-                        'stripe_subscription_id' => $stripeSubscription->id,
-                        'stripe_customer_id' => $user->stripe_customer_id
-                    ],
-                    $isActive ? 'ACTIVE' : 'PENDING',
-                    \Carbon\Carbon::createFromTimestamp($stripeSubscription->current_period_start ?? $stripeSubscription->items->data[0]->current_period_start ?? $stripeSubscription->start_date),
-                    \Carbon\Carbon::createFromTimestamp($stripeSubscription->current_period_end ?? $stripeSubscription->items->data[0]->current_period_end)
-                );
-
-                $paymentIntentId = null;
-                if (isset($stripeSubscription->latest_invoice->payment_intent)) {
-                    $paymentIntentId = $stripeSubscription->latest_invoice->payment_intent->id;
-                }
-
-                $this->logTransaction(
-                    $user,
-                    $paymentIntentId ?? $stripeSubscription->id,
-                    'stripe',
-                    'subscription',
-                    $plan->price,
-                    $plan->currency ?? 'usd',
-                    $isActive ? 'completed' : 'pending',
-                    'Subscription purchase: ' . $plan->name,
-                    $idempotencyKey,
-                    $request->payment_method_id
-                );
-            }
-
-            DB::commit();
-
-            return $this->responseJson(true, 200, $plan ? 'Subscription successful' : 'Add-on purchase successful', [
-                'record' => $plan ? $subscription : $record
-            ]);
-        } catch (\Stripe\Exception\ApiErrorException $e) {
-            DB::rollBack();
-
-            try {
-                $this->logTransaction(
-                    auth()->user(),
-                    'failed_' . time(),
-                    'stripe',
-                    $isOneTime ? 'one_time' : 'subscription',
-                    $price,
-                    $currency,
-                    'failed',
-                    'Failed purchase: ' . $name . ' (' . $e->getMessage() . ')',
-                    $idempotencyKey,
-                    $request->payment_method_id
-                );
-            } catch (\Throwable $err) {
-                // Ignore transaction logging failure
-            }
-
-            return $this->responseJson(false, 400, 'Payment failed: ' . $e->getMessage(), []);
-        } catch (\Throwable $th) {
-            DB::rollBack();
-            logger($th->getMessage() . '--' . $th->getLine() . '--' . $th->getFile());
-            return $this->responseJson(false, 500, 'Something went wrong', []);
-        }
+        return $this->responseJson(false, 400, 'Paid purchases must use Apple or Google In-App Purchase.', []);
     }
 
     /**
@@ -508,65 +349,12 @@ class SubscriptionApiController extends BaseController
 
         try {
             $transaction = Transaction::where('transaction_id', $request->transaction_id)->first();
-            $user = User::find($transaction->user_id);
-
             if (!$transaction) {
                 return $this->responseJson(false, 404, 'Transaction not found.', []);
             }
 
-            $stripe = new \Stripe\StripeClient(config('services.stripe.secret'));
-            $paymentMethodId = null;
-            $isStripeSuccess = false;
-
-            if (str_starts_with($transaction->transaction_id, 'pi_')) {
-                $paymentIntent = $stripe->paymentIntents->retrieve($transaction->transaction_id);
-                $paymentMethodId = $paymentIntent->payment_method;
-                $isStripeSuccess = $paymentIntent->status === 'succeeded';
-            } elseif (str_starts_with($transaction->transaction_id, 'sub_')) {
-                $stripeSub = $stripe->subscriptions->retrieve($transaction->transaction_id);
-                $paymentMethodId = $stripeSub->default_payment_method;
-                $isStripeSuccess = in_array($stripeSub->status, ['active', 'trialing']);
-            }
-
-            if ($paymentMethodId && $user->stripe_customer_id) {
-                try {
-                    $stripe->customers->update($user->stripe_customer_id, [
-                        'invoice_settings' => ['default_payment_method' => $paymentMethodId]
-                    ]);
-                } catch (\Exception $e) {
-                    // Ignore customer update errors
-                }
-            }
-
-            $finalStatus = ($request->status == 1 && $isStripeSuccess) ? 'completed' : 'failed';
-
-            $transaction->update([
-                'payment_method_id' => $paymentMethodId ?? $transaction->payment_method_id,
-                'payment_status' => $finalStatus,
-            ]);
-
-            if ($finalStatus === 'completed') {
-                if ($transaction->payment_type === 'subscription') {
-                    UserSubscription::where('stripe_subscription_id', $transaction->transaction_id)
-                        ->orWhere('id', $transaction->transaction_id)
-                        ->update(['status' => 'ACTIVE']);
-                } else if ($transaction->payment_type === 'one_time') {
-                    // One-time plan or voluntary support fallback status updates if previously pending
-                    $volSupport = VoluntarySupport::where('stripe_payment_intent_id', $transaction->transaction_id)->first();
-                    if ($volSupport) {
-                        $volSupport->update(['status' => 'ACTIVE']);
-                    }
-                }
-
-                $user->update(['last_payment_at' => now()]);
-                DB::commit();
-
-                return $this->responseJson(true, 200, 'Payment completed successfully.', []);
-            } else {
-                DB::commit();
-
-                return $this->responseJson(false, 400, 'Payment failed.', []);
-            }
+            DB::rollBack();
+            return $this->responseJson(false, 400, 'External payment completion is no longer supported. Please use Apple or Google In-App Purchase.', []);
         } catch (\Exception $e) {
             DB::rollBack();
             logger('Payment completion error: ' . $e->getMessage() . ' -- Line: ' . $e->getLine() . ' -- File: ' . $e->getFile());

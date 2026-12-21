@@ -87,7 +87,6 @@ Route::get('/badge/styles', [BadgeController::class, 'getStyles'])->name('badge.
 Route::get('/badge/colors', [BadgeController::class, 'getColors'])->name('badge.colors');
 
 // In-App Purchase and Payment Webhooks (public callback endpoints from stores)
-Route::post('/webhooks/stripe', [\App\Http\Controllers\Api\StripeWebhookController::class, 'handle'])->name('webhook.stripe');
 Route::post('/webhooks/google-play', [\App\Http\Controllers\Api\GooglePlayWebhookController::class, 'handle'])->name('webhook.google-play');
 Route::post('/webhooks/google', [\App\Http\Controllers\Api\GooglePlayWebhookController::class, 'handle'])->name('webhook.google');
 Route::post('/webhooks/apple-storekit', [\App\Http\Controllers\Api\AppleAppStoreWebhookController::class, 'handle'])->name('webhook.apple-storekit');

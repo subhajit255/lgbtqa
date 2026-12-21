@@ -8,8 +8,6 @@ use Illuminate\Http\Request;
 
 class PlanController extends BaseController
 {
-    use \App\Traits\StripeHelper;
-
     public function index(Request $request)
     {
         $details = Plan::withCount('subscriptions')->latest()->paginate(10);
@@ -32,19 +30,12 @@ class PlanController extends BaseController
 
             $request->validate($rules);
 
-            $plan = Plan::find($id);
-
-            // Sync with Stripe using the trait
-            $stripeData = $this->syncStripePlan($plan, $request->all());
-
             $postData = [
                 'name' => $request->name,
                 'description' => $request->description,
                 'price' => $request->price,
                 'currency' => $request->currency,
                 'billing_cycle' => $request->billing_cycle,
-                'stripe_product_id' => $stripeData['stripe_product_id'],
-                'stripe_price_id' => $stripeData['stripe_price_id'],
                 'is_active' => $request->is_active,
             ];
 

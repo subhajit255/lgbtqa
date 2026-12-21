@@ -17,8 +17,8 @@ trait PaymentCoreTrait
      * 
      * @param \App\Models\User $user
      * @param \App\Models\Plan $plan
-     * @param string $storeType 'stripe', 'apple', or 'google'
-     * @param array $storeData Additional data (e.g., stripe_subscription_id, original_transaction_id)
+     * @param string $storeType 'apple' or 'google'
+     * @param array $storeData Additional data (e.g., purchase_token, original_transaction_id)
      * @param string $status
      * @param Carbon|null $startsAt
      * @param Carbon|null $expiresAt
@@ -41,8 +41,6 @@ trait PaymentCoreTrait
             $key = ['purchase_token' => $storeData['purchase_token']];
         } elseif (!empty($storeData['original_transaction_id'])) {
             $key = ['original_transaction_id' => $storeData['original_transaction_id']];
-        } elseif (!empty($storeData['stripe_subscription_id'])) {
-            $key = ['stripe_subscription_id' => $storeData['stripe_subscription_id']];
         }
 
         $subscription = $key
@@ -87,8 +85,6 @@ trait PaymentCoreTrait
             $key = ['purchase_token' => $storeData['purchase_token']];
         } elseif (!empty($storeData['original_transaction_id'])) {
             $key = ['original_transaction_id' => $storeData['original_transaction_id']];
-        } elseif (!empty($storeData['stripe_payment_intent_id'])) {
-            $key = ['stripe_payment_intent_id' => $storeData['stripe_payment_intent_id']];
         }
 
         return $key
