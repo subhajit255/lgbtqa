@@ -149,6 +149,8 @@ Route::middleware(['auth:api', \App\Http\Middleware\UpdateUserLastActivity::clas
     Route::controller(PostEngagementController::class)->prefix('posts')->group(function () {
         Route::post('/{post_id}/love', 'toggleLove');
         Route::post('/{post_id}/comment', 'addComment');
+        Route::put('/{post_id}/comments/{comment_id}', 'updateComment');
+        Route::delete('/{post_id}/comments/{comment_id}', 'deleteComment');
         Route::post('/{post_id}/star', 'addStar');
         Route::post('/{post_id}/emoji', 'addEmoji');
         Route::get('/{post_id}/engagements', 'getEngagements');
@@ -183,6 +185,8 @@ Route::middleware(['auth:api', \App\Http\Middleware\UpdateUserLastActivity::clas
         Route::get('/{status}/reactions', 'reactions');
         Route::post('/{status}/comments', 'addComment');
         Route::get('/{status}/comments', 'getComments');
+        Route::put('/{status_id}/comments/{comment_id}', 'updateComment');
+        Route::delete('/{status_id}/comments/{comment_id}', 'deleteComment');
         Route::get('/user/{user}', 'userStatuses');
         Route::get('/same-communities-statuses', 'statusOfSameCommunitiesMembers');
     });

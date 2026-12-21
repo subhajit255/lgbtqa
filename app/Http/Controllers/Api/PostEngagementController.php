@@ -150,6 +150,102 @@ class PostEngagementController extends BaseController
     }
 
     /**
+     * @OA\Put(
+     *     path="/api/posts/{post_id}/comments/{comment_id}",
+     *     summary="Edit a post comment",
+     *     tags={"Post Engagements"},
+     *     security={{"bearerAuth":{}}},
+     *     @OA\Parameter(
+     *         name="post_id",
+     *         in="path",
+     *         required=true,
+     *         @OA\Schema(type="integer")
+     *     ),
+     *     @OA\Parameter(
+     *         name="comment_id",
+     *         in="path",
+     *         required=true,
+     *         @OA\Schema(type="integer")
+     *     ),
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"comment"},
+     *             @OA\Property(property="comment", type="string", example="Updated comment text")
+     *         )
+     *     ),
+     *     @OA\Response(response=200, description="Comment updated successfully"),
+     *     @OA\Response(response=403, description="Forbidden - Only comment owner can edit"),
+     *     @OA\Response(response=404, description="Comment not found"),
+     *     @OA\Response(response=422, description="Validation error")
+     * )
+     */
+    public function updateComment(Request $request, $postId, $commentId)
+    {
+        $request->validate([
+            'comment' => 'required|string',
+        ]);
+
+        $comment = PostComment::where('id', $commentId)->where('post_id', $postId)->first();
+        if (!$comment) {
+            return response(['status' => false, 'message' => 'Comment not found'], 404);
+        }
+
+        if ((int) $comment->user_id !== (int) auth()->id()) {
+            return response(['status' => false, 'message' => 'You are not authorized to edit this comment.'], 403);
+        }
+
+        $comment->update(['comment' => $request->comment]);
+        Cache::forget("post_{$postId}_engagements");
+
+        return response(['status' => true, 'message' => 'Comment updated successfully.', 'data' => $comment]);
+    }
+
+    /**
+     * @OA\Delete(
+     *     path="/api/posts/{post_id}/comments/{comment_id}",
+     *     summary="Delete a post comment",
+     *     tags={"Post Engagements"},
+     *     security={{"bearerAuth":{}}},
+     *     @OA\Parameter(
+     *         name="post_id",
+     *         in="path",
+     *         required=true,
+     *         @OA\Schema(type="integer")
+     *     ),
+     *     @OA\Parameter(
+     *         name="comment_id",
+     *         in="path",
+     *         required=true,
+     *         @OA\Schema(type="integer")
+     *     ),
+     *     @OA\Response(response=200, description="Comment deleted successfully"),
+     *     @OA\Response(response=403, description="Forbidden - Only comment owner or post owner can delete"),
+     *     @OA\Response(response=404, description="Comment not found")
+     * )
+     */
+    public function deleteComment($postId, $commentId)
+    {
+        $comment = PostComment::where('id', $commentId)->where('post_id', $postId)->first();
+        if (!$comment) {
+            return response(['status' => false, 'message' => 'Comment not found'], 404);
+        }
+
+        $post = Post::find($postId);
+        $userId = (int) auth()->id();
+        if ((int) $comment->user_id !== $userId && (!$post || (int) $post->user_id !== $userId)) {
+            return response(['status' => false, 'message' => 'You are not authorized to delete this comment.'], 403);
+        }
+
+        PostComment::where('parent_id', $comment->id)->delete();
+        $comment->delete();
+
+        Cache::forget("post_{$postId}_engagements");
+
+        return response(['status' => true, 'message' => 'Comment deleted successfully.']);
+    }
+
+    /**
      * @OA\Post(
      *     path="/api/posts/{post_id}/star",
      *     summary="Toggle a star rating on a post",

@@ -478,6 +478,86 @@ class StatusController extends Controller
     }
 
     /**
+     * @OA\Put(
+     *     path="/api/statuses/{status_id}/comments/{comment_id}",
+     *     summary="Edit a status comment",
+     *     tags={"Statuses (Stories)"},
+     *     security={{"bearerAuth":{}}},
+     *     @OA\Parameter(name="status_id", in="path", required=true, @OA\Schema(type="integer")),
+     *     @OA\Parameter(name="comment_id", in="path", required=true, @OA\Schema(type="integer")),
+     *     @OA\RequestBody(
+     *         required=true,
+     *         @OA\JsonContent(
+     *             required={"comment"},
+     *             @OA\Property(property="comment", type="string", example="Updated status comment")
+     *         )
+     *     ),
+     *     @OA\Response(response=200, description="Comment updated successfully"),
+     *     @OA\Response(response=403, description="Forbidden - Only comment owner can edit"),
+     *     @OA\Response(response=404, description="Comment not found"),
+     *     @OA\Response(response=422, description="Validation error")
+     * )
+     */
+    public function updateComment(Request $request, $statusId, $commentId)
+    {
+        $request->validate([
+            'comment' => 'required|string',
+        ]);
+
+        $comment = StatusComment::where('id', $commentId)->where('status_id', $statusId)->first();
+        if (!$comment) {
+            return response()->json(['status' => false, 'message' => 'Comment not found'], 404);
+        }
+
+        if ((int) $comment->user_id !== (int) auth()->id()) {
+            return response()->json(['status' => false, 'message' => 'You are not authorized to edit this comment'], 403);
+        }
+
+        $comment->update(['comment' => $request->comment]);
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Comment updated successfully',
+            'data' => $comment->load('user:id,name,profile_image')
+        ]);
+    }
+
+    /**
+     * @OA\Delete(
+     *     path="/api/statuses/{status_id}/comments/{comment_id}",
+     *     summary="Delete a status comment",
+     *     tags={"Statuses (Stories)"},
+     *     security={{"bearerAuth":{}}},
+     *     @OA\Parameter(name="status_id", in="path", required=true, @OA\Schema(type="integer")),
+     *     @OA\Parameter(name="comment_id", in="path", required=true, @OA\Schema(type="integer")),
+     *     @OA\Response(response=200, description="Comment deleted successfully"),
+     *     @OA\Response(response=403, description="Forbidden - Only comment owner or status owner can delete"),
+     *     @OA\Response(response=404, description="Comment not found")
+     * )
+     */
+    public function deleteComment($statusId, $commentId)
+    {
+        $comment = StatusComment::where('id', $commentId)->where('status_id', $statusId)->first();
+        if (!$comment) {
+            return response()->json(['status' => false, 'message' => 'Comment not found'], 404);
+        }
+
+        $status = Status::find($statusId);
+        $userId = (int) auth()->id();
+        if ((int) $comment->user_id !== $userId && (!$status || (int) $status->user_id !== $userId)) {
+            return response()->json(['status' => false, 'message' => 'You are not authorized to delete this comment'], 403);
+        }
+
+        StatusComment::where('parent_id', $comment->id)->delete();
+        $comment->delete();
+
+        return response()->json([
+            'status' => true,
+            'message' => 'Comment deleted successfully'
+        ]);
+    }
+
+    /**
      * @OA\Get(
      *     path="/api/statuses/user/{user}",
      *     summary="Get a specific user active statuses",
