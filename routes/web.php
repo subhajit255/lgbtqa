@@ -30,14 +30,3 @@ Route::get('/login', function () {
 Route::get('/admin', function () {
     return redirect(route('admin.login'));
 });
-
-// Storage Link Workaround for Shared Hosting (symlink disabled)
-Route::get('/storage/{path}', function ($path) {
-    $path = storage_path('app/public/'.$path);
-
-    if (! file_exists($path)) {
-        abort(404);
-    }
-
-    return response()->file($path);
-})->where('path', '.*');
