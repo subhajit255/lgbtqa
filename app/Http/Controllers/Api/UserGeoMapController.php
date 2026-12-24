@@ -190,7 +190,7 @@ class UserGeoMapController extends BaseController
      *     @OA\Parameter(name="latitude", in="query", required=false, @OA\Schema(type="number", format="float"), description="Latitude of center point"),
      *     @OA\Parameter(name="longitude", in="query", required=false, @OA\Schema(type="number", format="float"), description="Longitude of center point"),
      *     @OA\Parameter(name="search", in="query", required=false, @OA\Schema(type="string"), description="Search keyword matching name, username, display name, bio, or hobbies"),
-     *     @OA\Parameter(name="max_distance", in="query", required=false, @OA\Schema(type="integer"), description="Maximum distance in miles (optional)"),
+     *     @OA\Parameter(name="max_distance", in="query", required=false, @OA\Schema(type="number", format="float"), description="Maximum distance in miles (optional, defaults to 20 km / ~12.43 miles)"),
      *     @OA\Parameter(name="audience", in="query", required=false, @OA\Schema(type="string", enum={"all", "connections", "connections_of_friends"}, default="all"), description="Filter by audience connection type"),
      *     @OA\Parameter(name="gender", in="query", required=false, @OA\Schema(type="string", example="1,2"), description="Filter by gender identities. Accepts single or multiple comma-separated IDs (e.g. 1,2). Suggestions: 1:Male, 2:Female, 3:Trans Man, 4:Trans Woman, 5:Non-binary, 6:Agender, 7:Genderfluid, 8:Genderqueer, 9:Other"),
      *     @OA\Parameter(name="hobbies", in="query", required=false, @OA\Schema(type="array", @OA\Items(type="integer")), description="Filter by hobby item IDs"),
@@ -226,8 +226,12 @@ class UserGeoMapController extends BaseController
             }
         }
 
-        // Haversine formula in miles
-        $haversine = "(3959 * acos(least(1, greatest(-1, cos(radians(?)) * cos(radians(user_locations.lat)) * cos(radians(user_locations.lng) - radians(?)) + sin(radians(?)) * sin(radians(user_locations.lat))))))";
+        // Haversine formula in miles (UserResource converts miles to km via * 1.60934)
+        $cosExpr = "cos(radians(?)) * cos(radians(user_locations.lat)) * cos(radians(user_locations.lng) - radians(?)) + sin(radians(?)) * sin(radians(user_locations.lat))";
+        $clampExpr = DB::getDriverName() === 'sqlite'
+            ? "min(1, max(-1, {$cosExpr}))"
+            : "least(1, greatest(-1, {$cosExpr}))";
+        $haversine = "(3959 * acos({$clampExpr}))";
 
         // Popularity score subquery (profile visits + favourites + likes/swipes + accepted friends)
         $popularityRaw = "((SELECT COUNT(*) FROM visitor_histories WHERE visitor_histories.visited_id = users.id) " .
@@ -240,9 +244,11 @@ class UserGeoMapController extends BaseController
             ->join('user_locations', 'users.id', '=', 'user_locations.user_id')
             ->where('users.id', '!=', $user->id);
 
-        if ($request->filled('max_distance') && is_numeric($request->max_distance)) {
-            $query->whereRaw("{$haversine} <= ?", [$lat, $lng, $lat, (float) $request->max_distance]);
-        }
+        // Default to 20 km (~12.43 miles) when max_distance is not provided
+        $maxDistanceMiles = ($request->filled('max_distance') && is_numeric($request->max_distance))
+            ? max(0.0, (float) $request->max_distance)
+            : (20 / 1.60934);
+        $query->whereRaw("{$haversine} <= " . sprintf('%.6f', $maxDistanceMiles), [$lat, $lng, $lat]);
 
         // Exclude blocked users (both directions)
         $query->whereNotIn('users.id', function ($q) use ($user) {
@@ -513,7 +519,7 @@ class UserGeoMapController extends BaseController
             ->where('users.id', '!=', $user->id)
             ->where('users.is_active', 1)
             ->where('users.is_blocked', 0)
-            ->whereRaw("{$haversine} <= ?", [$lat, $lng, $lat, $radiusKm])
+            ->whereRaw("{$haversine} <= " . sprintf('%.6f', $radiusKm), [$lat, $lng, $lat])
             ->whereNotIn('users.id', function ($q) use ($user) {
                 $q->select('blocked_user_id')->from('user_blocks')->where('user_id', $user->id);
             })
@@ -549,7 +555,7 @@ class UserGeoMapController extends BaseController
      *     @OA\Parameter(name="latitude", in="query", required=false, @OA\Schema(type="number", format="float"), description="Latitude of center point"),
      *     @OA\Parameter(name="longitude", in="query", required=false, @OA\Schema(type="number", format="float"), description="Longitude of center point"),
      *     @OA\Parameter(name="search", in="query", required=false, @OA\Schema(type="string"), description="Search events by title, description, location, host name, or tags"),
-     *     @OA\Parameter(name="max_distance", in="query", required=false, @OA\Schema(type="integer"), description="Maximum distance in miles (optional)"),
+     *     @OA\Parameter(name="max_distance", in="query", required=false, @OA\Schema(type="number", format="float"), description="Maximum distance in miles (optional, defaults to 20 km / ~12.43 miles)"),
      *     @OA\Parameter(name="audience", in="query", required=false, @OA\Schema(type="string"), description="Filter events by audience type (e.g. Friends, All, Community)"),
      *     @OA\Parameter(name="tag", in="query", required=false, @OA\Schema(type="string"), description="Filter events by tag (e.g. Party, Nightlife)"),
      *     @OA\Parameter(name="is_interested", in="query", required=false, @OA\Schema(type="boolean"), description="Filter events by user interest status"),
