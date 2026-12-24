@@ -72,13 +72,14 @@
                                                     <div class="position-relative flex-shrink-0">
                                                         <img src="{{ $detail->image_path }}"
                                                             alt="{{ $detail->name ?? 'User' }}"
+                                                            onerror="this.onerror=null;this.src='{{ asset('assets/media/avatars/blank.png') }}';"
                                                             class="customer-avatar rounded-circle">
                                                         <span
                                                             class="customer-presence-dot {{ $detail->is_online ? 'is-online' : 'is-offline' }}"
                                                             title="{{ $detail->is_online ? 'Online' : 'Offline' }}"></span>
                                                     </div>
                                                     <div class="d-flex flex-column min-w-0">
-                                                        <div class="d-flex align-items-center gap-2 flex-nowrap">
+                                                        <div class="d-flex align-items-center gap-1 flex-nowrap">
                                                             <span class="customer-name text-truncate">
                                                                 {{ $detail->name ?? 'N/A' }}
                                                             </span>
@@ -87,22 +88,26 @@
                                                                     class="fas fa-check-circle text-success fs-7 flex-shrink-0"></i>
                                                             @endif
                                                             @if ($detail->is_online)
-                                                                <span class="customer-pill pill-online">Online</span>
+                                                                <span class="customer-pill pill-online ms-1">Online</span>
                                                             @else
-                                                                <span class="customer-pill pill-offline">Offline</span>
+                                                                <span class="customer-pill pill-offline ms-1">Offline</span>
                                                             @endif
                                                         </div>
-                                                        <span class="customer-subtext text-truncate mt-1">
+                                                        <div class="d-flex align-items-center gap-1 customer-subtext text-truncate mt-1">
                                                             @if ($detail->is_online)
+                                                                <i class="fas fa-circle text-success" style="font-size: 6px;"></i>
                                                                 <span class="text-success fw-semibold">Active now</span>
                                                             @elseif ($detail->last_seen_at)
-                                                                Last seen {{ \Carbon\Carbon::parse($detail->last_seen_at)->diffForHumans() }}
+                                                                <i class="far fa-clock text-muted fs-8"></i>
+                                                                <span>Seen {{ \Carbon\Carbon::parse($detail->last_seen_at)->diffForHumans() }}</span>
                                                             @elseif ($detail->last_login_at)
-                                                                Last login: {{ \Carbon\Carbon::parse($detail->last_login_at, 'GMT')->setTimezone(getCurrentTimeZone())->format('d M Y, h:i A') }}
+                                                                <i class="far fa-clock text-muted fs-8"></i>
+                                                                <span>{{ \Carbon\Carbon::parse($detail->last_login_at, 'GMT')->setTimezone(getCurrentTimeZone())->format('jS M,Y · h:i A') }}</span>
                                                             @else
-                                                                Not logged in yet
+                                                                <i class="far fa-clock text-muted fs-8"></i>
+                                                                <span>Never logged in</span>
                                                             @endif
-                                                        </span>
+                                                        </div>
                                                     </div>
                                                 </div>
                                             </td>
@@ -138,7 +143,7 @@
                                             </td>
 
                                             <td class="text-nowrap customer-date">
-                                                {{ \Carbon\Carbon::parse($detail->created_at)->format('d M Y') }}
+                                                {{ \Carbon\Carbon::parse($detail->created_at)->format('jS M,Y') }}
                                             </td>
 
                                             <td class="text-nowrap">
