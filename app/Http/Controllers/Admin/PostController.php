@@ -19,7 +19,7 @@ class PostController extends BaseController
 
     public function index(Request $request)
     {
-        $details = Post::with(['user', 'media'])->latest()->get();
+        $details = Post::with(['user', 'media'])->latest()->paginate(10);
         return view('admin.post.index', compact('details'));
     }
 
