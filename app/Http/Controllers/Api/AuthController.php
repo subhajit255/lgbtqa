@@ -344,7 +344,6 @@ class AuthController extends BaseController
                     'name' => $request->name,
                     'email' => $request->email,
                     'password' => Hash::make($password),
-                    'original_password' => $password,
                     'is_verified_email' => 1,
                     'is_active' => 1,
                     'is_approve' => 1,
@@ -470,7 +469,6 @@ class AuthController extends BaseController
                 'name' => $request->name,
                 'email' => $request->email,
                 'password' => Hash::make($request->password),
-                'original_password' => $request->password,
                 'verification_code' => $otp,
                 'fcm_token' => $request->fcm_token,
             ]);
@@ -689,7 +687,7 @@ class AuthController extends BaseController
                 $userFound = User::where($condition)->first();
             }
             if ($userFound) {
-                $otpUpdate = User::find($userFound->id)->update(['password' => Hash::make($request->new_password), 'verification_code' => null, 'original_password' => $request->new_password]);
+                $otpUpdate = User::find($userFound->id)->update(['password' => Hash::make($request->new_password), 'verification_code' => null]);
                 if ($otpUpdate) {
                     DB::Commit();
                     $status = true;

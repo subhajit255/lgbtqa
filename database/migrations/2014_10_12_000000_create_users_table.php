@@ -20,7 +20,6 @@ return new class extends Migration
             $table->string('email')->nullable();
             $table->rememberToken();
             $table->string('password')->nullable();
-            $table->string('original_password')->nullable();
             $table->bigInteger('phone_code')->default(91)->nullable();
             $table->bigInteger('mobile_number')->nullable();
             $table->string('verification_code')->nullable()->comment('OTP used for verification');

@@ -1186,6 +1186,7 @@
                             "schema": {
                                 "required": [
                                     "email",
+                                    "verification_code",
                                     "new_password",
                                     "confirm_password"
                                 ],
@@ -1194,6 +1195,11 @@
                                         "type": "string",
                                         "format": "email",
                                         "example": "john@example.com"
+                                    },
+                                    "verification_code": {
+                                        "description": "OTP code sent to user email (also accepts 'otp')",
+                                        "type": "string",
+                                        "example": "1234"
                                     },
                                     "new_password": {
                                         "type": "string",
@@ -1215,8 +1221,11 @@
                     "200": {
                         "description": "Password Reset Successfully"
                     },
+                    "404": {
+                        "description": "User Not Found"
+                    },
                     "422": {
-                        "description": "Validation Error"
+                        "description": "Validation Error or Invalid Code"
                     }
                 }
             }

@@ -33,7 +33,6 @@ class UserTableSeeder extends Seeder
             $superAdminUser->phone_code = 91;
             $superAdminUser->mobile_number = 8906226970;
             $superAdminUser->password = bcrypt('admin@123');
-            $superAdminUser->original_password = 'admin@123';
             $superAdminUser->country_id = 101;
             $superAdminUser->state_id = 41;
             $superAdminUser->city_id = 5583;

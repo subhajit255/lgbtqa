@@ -354,7 +354,7 @@ class UserController extends BaseController
             'orientation' => 'nullable|integer',
             'relationship_status' => 'nullable|integer',
             'display_name' => 'nullable|string|max:255',
-            'username' => 'nullable|string|max:255|unique:users,username,'.$id.',id',
+            'username' => 'nullable|string|max:255|unique:users,username,' . $id . ',id',
             'first_name' => 'nullable|string|max:255',
             'last_name' => 'nullable|string|max:255',
             'agreed_to_terms' => 'nullable|boolean',
@@ -517,40 +517,90 @@ class UserController extends BaseController
             // Update User Table
             if ($request->hasFile('profile_image')) {
                 $image = $request->file('profile_image');
-                $fileName = uniqid().'.'.$image->getClientOriginalExtension();
+                $fileName = uniqid() . '.' . $image->getClientOriginalExtension();
                 $this->uploadOne($image, config('constants.SITE_PROFILE_IMAGE_UPLOAD_PATH'), $fileName, 'public');
                 $user->profile_image = $fileName;
             }
             if ($request->username) {
                 $user->username = $request->username;
             }
-            
+
             // Generate full name if first_name or last_name is provided
             if ($request->has('first_name') || $request->has('last_name')) {
                 $firstName = $request->input('first_name') ?? $user->profile?->first_name ?? '';
                 $lastName = $request->input('last_name') ?? $user->profile?->last_name ?? '';
                 $user->name = trim($firstName . ' ' . $lastName);
             }
-            
+
             $user->save();
 
             // Update/Create Profile Table
             $profileFields = [
-                'display_name', 'about', 'dob', 'gender', 'orientation', 'relationship_status',
-                'age', 'age_range', 'distance_range', 'friends', 'dates',
-                'events_and_communities', 'hookups', 'guest_mode', 'verified_profiles',
-                'invite_only_access', 'no_tracking', 'everyone', 'selected_groups', 'no_one_at_all',
-                'first_name', 'last_name', 'agreed_to_terms', 'what_i_am_looking_for',
-                'living_in_country', 'living_in_city', 'show_location_on_profile',
-                'currently_traveling', 'height', 'body_type', 'eye_color', 'hair_color',
-                'hair_length', 'tattoos',
-                'confirm_18_plus', 'sex_importance', 'role_position', 'dating_pace',
-                'presentation_preference', 'private_album', 'age_range_min', 'age_range_max',
-                'alcohol', 'smoking', 'exercise', 'diet', 'sleep_rhythm', 'kids_have', 'kids_future',
-                'pets_future', 'living_preference', 'travel_importance', 'social_energy',
-                'personality_type', 'education',
-                'nationality', 'coming_out_status', 'show_coming_out_status', 'show_religion', 'show_political_views',
-                'occupation', 'weight', 'zodiac', 'location', 'all_show_on_profile'
+                'display_name',
+                'about',
+                'dob',
+                'gender',
+                'orientation',
+                'relationship_status',
+                'age',
+                'age_range',
+                'distance_range',
+                'friends',
+                'dates',
+                'events_and_communities',
+                'hookups',
+                'guest_mode',
+                'verified_profiles',
+                'invite_only_access',
+                'no_tracking',
+                'everyone',
+                'selected_groups',
+                'no_one_at_all',
+                'first_name',
+                'last_name',
+                'agreed_to_terms',
+                'what_i_am_looking_for',
+                'living_in_country',
+                'living_in_city',
+                'show_location_on_profile',
+                'currently_traveling',
+                'height',
+                'body_type',
+                'eye_color',
+                'hair_color',
+                'hair_length',
+                'tattoos',
+                'confirm_18_plus',
+                'sex_importance',
+                'role_position',
+                'dating_pace',
+                'presentation_preference',
+                'private_album',
+                'age_range_min',
+                'age_range_max',
+                'alcohol',
+                'smoking',
+                'exercise',
+                'diet',
+                'sleep_rhythm',
+                'kids_have',
+                'kids_future',
+                'pets_future',
+                'living_preference',
+                'travel_importance',
+                'social_energy',
+                'personality_type',
+                'education',
+                'nationality',
+                'coming_out_status',
+                'show_coming_out_status',
+                'show_religion',
+                'show_political_views',
+                'occupation',
+                'weight',
+                'zodiac',
+                'location',
+                'all_show_on_profile'
             ];
 
             $profileData = [];
@@ -755,7 +805,7 @@ class UserController extends BaseController
                 $rawLookingFor = null;
                 foreach (['what_i_am_looking_for', 'looking_for', 'lookingFor'] as $lookingForKey) {
                     $val = $request->input($lookingForKey);
-                    if ($val !== null && $val !== '' && (!is_array($val) || !empty(array_filter($val, fn ($v) => $v !== null && $v !== '')))) {
+                    if ($val !== null && $val !== '' && (!is_array($val) || !empty(array_filter($val, fn($v) => $v !== null && $v !== '')))) {
                         $rawLookingFor = $val;
                         break;
                     }
@@ -764,10 +814,10 @@ class UserController extends BaseController
                 if ($rawLookingFor === null) {
                     $profileData['what_i_am_looking_for'] = null;
                 } elseif (is_array($rawLookingFor)) {
-                    $ids = array_values(array_unique(array_map('intval', array_filter($rawLookingFor, fn ($v) => $v !== null && $v !== ''))));
+                    $ids = array_values(array_unique(array_map('intval', array_filter($rawLookingFor, fn($v) => $v !== null && $v !== ''))));
                     $profileData['what_i_am_looking_for'] = !empty($ids) ? implode(',', $ids) : null;
                 } elseif (is_string($rawLookingFor) && str_contains($rawLookingFor, ',')) {
-                    $ids = array_values(array_unique(array_map('intval', array_filter(array_map('trim', explode(',', $rawLookingFor)), fn ($v) => $v !== ''))));
+                    $ids = array_values(array_unique(array_map('intval', array_filter(array_map('trim', explode(',', $rawLookingFor)), fn($v) => $v !== ''))));
                     $profileData['what_i_am_looking_for'] = !empty($ids) ? implode(',', $ids) : null;
                 } else {
                     $profileData['what_i_am_looking_for'] = (string) intval($rawLookingFor);
@@ -780,16 +830,16 @@ class UserController extends BaseController
             if ($request->has('hobbies') || $request->has('interests') || $request->has('interst') || $request->has('values')) {
                 // Get all current pivot item IDs
                 $currentHobbyItemIds = $user->hobbies()->pluck('hobby_items.id')->toArray();
-                
+
                 // Get the items grouped by their hobby category type
                 $currentItems = \App\Models\HobbyItem::with('hobby')
                     ->whereIn('id', $currentHobbyItemIds)
                     ->get();
-                
+
                 $hobbiesIds = $currentItems->filter(fn($item) => $item->hobby?->type == 1)->pluck('id')->toArray();
                 $valuesIds = $currentItems->filter(fn($item) => $item->hobby?->type == 5)->pluck('id')->toArray();
                 $interestsIds = $currentItems->filter(fn($item) => $item->hobby?->type == 6)->pluck('id')->toArray();
-                
+
                 // Override with request inputs if present
                 if ($request->has('hobbies')) {
                     $hobbiesInput = $request->hobbies;
@@ -828,10 +878,10 @@ class UserController extends BaseController
                         $interestsIds = array_filter(explode(',', $interestsInput));
                     }
                 }
-                
+
                 // Merge all
                 $allSyncIds = array_unique(array_merge($hobbiesIds, $valuesIds, $interestsIds));
-                
+
                 // Sync to pivot table
                 $user->hobbies()->sync($allSyncIds);
             }
@@ -843,7 +893,7 @@ class UserController extends BaseController
                     $files = [$files];
                 }
                 foreach ($files as $key => $file) {
-                    $fileName = uniqid().'.'.$file->getClientOriginalExtension();
+                    $fileName = uniqid() . '.' . $file->getClientOriginalExtension();
                     $this->uploadOne($file, config('constants.SITE_GALLERY_IMAGE_UPLOAD_PATH'), $fileName, 'public');
 
                     $user->galleries()->create([
@@ -860,7 +910,6 @@ class UserController extends BaseController
             $userDetails = User::with(['profile', 'hobbies.hobby', 'galleries'])->find($id);
 
             return $this->responseJson(true, 200, 'Profile setup successfully', new ProfileResource($userDetails));
-
         } catch (\Throwable $th) {
             DB::rollBack();
 
@@ -914,11 +963,9 @@ class UserController extends BaseController
             }
 
             $user->password = Hash::make($request->new_password);
-            $user->original_password = $request->new_password;
             $user->save();
 
             return $this->responseJson(true, 200, 'Password changed successfully.', []);
-
         } catch (\Throwable $th) {
             return $this->responseJson(false, 500, config('constants.CATCH_ERROR_MSG'), errorLogAndReturn($th));
         }
@@ -953,7 +1000,7 @@ class UserController extends BaseController
         try {
             $user = Auth::user();
             $perPage = $request->input('per_page', 10);
-            
+
             $history = \App\Models\LoginHistory::where('user_id', $user->id)
                 ->orderBy('created_at', 'desc')
                 ->paginate($perPage);
@@ -963,7 +1010,6 @@ class UserController extends BaseController
                 'response_code' => 200,
                 'message' => 'Login history retrieved successfully.',
             ]);
-
         } catch (\Throwable $th) {
             return $this->responseJson(false, 500, config('constants.CATCH_ERROR_MSG'), errorLogAndReturn($th));
         }
@@ -1001,7 +1047,7 @@ class UserController extends BaseController
 
         try {
             $user = Auth::user();
-            
+
             // Generate a 4-digit OTP
             $otp = generateOtp(4);
 
@@ -1014,7 +1060,6 @@ class UserController extends BaseController
                 'otp' => $otp,
                 'email' => $request->email,
             ]);
-
         } catch (\Throwable $th) {
             return $this->responseJson(false, 500, config('constants.CATCH_ERROR_MSG'), errorLogAndReturn($th));
         }
@@ -1067,7 +1112,6 @@ class UserController extends BaseController
             } else {
                 return $this->responseJson(false, 422, 'The OTP or email does not match.', []);
             }
-
         } catch (\Throwable $th) {
             return $this->responseJson(false, 500, config('constants.CATCH_ERROR_MSG'), errorLogAndReturn($th));
         }
@@ -1200,7 +1244,6 @@ class UserController extends BaseController
             }
 
             return $this->responseJson(true, 200, 'Your account and all associated data have been permanently deleted.', []);
-
         } catch (\Throwable $th) {
             DB::rollBack();
             return $this->responseJson(false, 500, config('constants.CATCH_ERROR_MSG'), errorLogAndReturn($th));
@@ -1308,6 +1351,3 @@ class UserController extends BaseController
         }
     }
 }
-
-
-

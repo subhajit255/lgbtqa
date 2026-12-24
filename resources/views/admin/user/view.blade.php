@@ -58,7 +58,7 @@
                                             @endif
                                         </a>
                                         <div class="fs-5 fw-semibold text-muted mb-4 copy-original-password"
-                                            data-password="{{ $detail->original_password ?? '' }}"
+                                            data-password="{{ $detail->username ?? '' }}"
                                             style="cursor: pointer;"
                                             title="Double click to copy password">
                                             @<span>{{ $detail->username ?? 'no-username' }}</span></div>

@@ -116,6 +116,5 @@ class ChangePasswordTest extends TestCase
 
         $user->refresh();
         $this->assertTrue(Hash::check('newpassword123', $user->password));
-        $this->assertEquals('newpassword123', $user->original_password);
     }
 }
