@@ -473,7 +473,9 @@ class UserGeoMapController extends BaseController
      *                     type="object",
      *                     @OA\Property(property="profile_image", type="string"),
      *                     @OA\Property(property="name", type="string"),
-     *                     @OA\Property(property="gender", type="integer", nullable=true)
+     *                     @OA\Property(property="gender", type="integer", nullable=true),
+     *                     @OA\Property(property="gender_name", type="string", nullable=true),
+     *                     @OA\Property(property="distance_in_km", type="number", format="float")
      *                 )
      *             )
      *         )
@@ -535,10 +537,15 @@ class UserGeoMapController extends BaseController
             ->take(5)
             ->get()
             ->map(function ($nearbyUser) {
+                $genderMap = function_exists('getGender') ? getGender() : [];
+                $genderId = $nearbyUser->profile?->gender ?? null;
+
                 return [
-                    'profile_image' => $nearbyUser->image_path,
-                    'name'          => $nearbyUser->name,
-                    'gender'        => $nearbyUser->profile?->gender ?? null,
+                    'profile_image'  => $nearbyUser->image_path,
+                    'name'           => $nearbyUser->name,
+                    'gender'         => $genderId,
+                    'gender_name'    => $genderId !== null ? ($genderMap[$genderId] ?? null) : null,
+                    'distance_in_km' => round((float) ($nearbyUser->distance ?? 0), 2),
                 ];
             })
             ->values();

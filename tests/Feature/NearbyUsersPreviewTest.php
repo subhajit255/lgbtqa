@@ -73,9 +73,11 @@ class NearbyUsersPreviewTest extends TestCase
         $data = $response->json('data');
         $this->assertCount(5, $data);
 
-        // Closest first, strictly 3 keys only
+        // Closest first, exact keys returned
         $this->assertSame('Nearby 1', $data[0]['name']);
-        $this->assertSame(['profile_image', 'name', 'gender'], array_keys($data[0]));
+        $this->assertSame(['profile_image', 'name', 'gender', 'gender_name', 'distance_in_km'], array_keys($data[0]));
+        $this->assertNotNull($data[0]['gender_name']);
+        $this->assertIsNumeric($data[0]['distance_in_km']);
 
         // Verify query params override works too
         $this->getJson('/api/map/nearby-users?latitude=47.8269&longitude=8.5417')
