@@ -72,6 +72,8 @@
                                                     <div class="position-relative flex-shrink-0">
                                                         <img src="{{ $detail->image_path }}"
                                                             alt="{{ $detail->name ?? 'User' }}"
+                                                            width="44" height="44"
+                                                            style="width: 44px; height: 44px; object-fit: cover;"
                                                             onerror="this.onerror=null;this.src='{{ asset('assets/media/avatars/blank.png') }}';"
                                                             class="customer-avatar rounded-circle">
                                                         <span
@@ -269,10 +271,9 @@
         </script>
     @endpush
 
-    @push('styles')
-        <style>
-            .customer-search-input {
-                width: 260px;
+    <style>
+        .customer-search-input {
+            width: 220px;
                 height: 38px;
                 background: #ffffff;
                 border: 1px solid #e2e8f0;
@@ -380,7 +381,7 @@
 
             .customer-name-cell {
                 cursor: pointer;
-                min-width: 260px;
+                min-width: 220px;
             }
 
             .customer-avatar {
@@ -540,9 +541,8 @@
                 border-top: 1px solid #eef2f6;
             }
 
-            .customer-card-footer .pagination {
-                margin-bottom: 0;
-            }
-        </style>
-    @endpush
+        .customer-card-footer .pagination {
+            margin-bottom: 0;
+        }
+    </style>
 @endsection
