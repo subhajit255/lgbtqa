@@ -97,7 +97,34 @@ class FriendController extends BaseController
             'friend_request',
             ['request_id' => $isFriendRequest->id, 'sender_id' => $user->id]
         );
-        return $this->responseJson(true, 200, 'Friend request sent successfully.', []);
+        return $this->responseJson(true, 200, 'Friend request sent successfully.', [
+            'request_id' => $isFriendRequest->id,
+            'status' => $isFriendRequest->status,
+            'sender_id' => (int) $user->id,
+            'is_friend' => false,
+        ]);
+    }
+
+    /**
+     * Resolve the latest friend request relation between the viewer and another user
+     * using only the system's existing statuses: pending, accepted, rejected (or null).
+     *
+     * @return array{friend_request_id: int|null, friend_request_status: string|null, friend_request_sender_id: int|null, is_friend: bool}
+     */
+    public static function resolveRelation(int $viewerId, int $otherUserId): array
+    {
+        $relation = FriendRequest::where(function ($q) use ($viewerId, $otherUserId) {
+            $q->where('user_id', $viewerId)->where('friend_id', $otherUserId);
+        })->orWhere(function ($q) use ($viewerId, $otherUserId) {
+            $q->where('user_id', $otherUserId)->where('friend_id', $viewerId);
+        })->latest('id')->first();
+
+        return [
+            'friend_request_id' => $relation?->id,
+            'friend_request_status' => $relation?->status,
+            'friend_request_sender_id' => $relation ? (int) $relation->user_id : null,
+            'is_friend' => $relation ? ($relation->status === 'accepted') : false,
+        ];
     }
 
     /**

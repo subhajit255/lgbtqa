@@ -93,6 +93,14 @@ class PublicUserResource extends JsonResource
             $data['linked_partner'] = $this->resource->getAttribute('linked_partner');
         }
 
+        if ($viewer && !$isSelf) {
+            $relation = \App\Http\Controllers\Api\FriendController::resolveRelation((int) $viewer->id, (int) $this->id);
+            $data['friend_request_id'] = $relation['friend_request_id'];
+            $data['friend_request_status'] = $relation['friend_request_status'];
+            $data['friend_request_sender_id'] = $relation['friend_request_sender_id'];
+            $data['is_friend'] = $relation['is_friend'];
+        }
+
         return $data;
     }
 }

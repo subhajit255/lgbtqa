@@ -97,6 +97,15 @@ class ProfileResource extends JsonResource
             'unread_messages_count' => (auth()->id() === $this->id)
                 ? array_sum(\App\Http\Controllers\Api\ChatController::unreadCountsByChatForUser((int) $this->id))
                 : 0,
+            'friends_count' => ((int) auth()->id() === (int) $this->id)
+                ? \App\Models\FriendRequest::where('status', 'accepted')
+                    ->where(function ($q) {
+                        $q->where('user_id', $this->id)->orWhere('friend_id', $this->id);
+                    })->count()
+                : 0,
+            'pending_friend_requests_count' => ((int) auth()->id() === (int) $this->id)
+                ? \App\Models\FriendRequest::where('friend_id', $this->id)->where('status', 'pending')->count()
+                : 0,
             'created_at' => $this->created_at,
 
             // Profile Details

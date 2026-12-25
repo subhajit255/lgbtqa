@@ -118,6 +118,12 @@ class UserResource extends JsonResource
             $data['email'] = $this->email;
             $data['mobile_number'] = $this->mobile_number;
             $data['phone_code'] = $this->phone_code;
+        } elseif ($viewer) {
+            $relation = \App\Http\Controllers\Api\FriendController::resolveRelation((int) $viewer->id, (int) $this->id);
+            $data['friend_request_id'] = $relation['friend_request_id'];
+            $data['friend_request_status'] = $relation['friend_request_status'];
+            $data['friend_request_sender_id'] = $relation['friend_request_sender_id'];
+            $data['is_friend'] = $relation['is_friend'];
         }
 
         return $data;
