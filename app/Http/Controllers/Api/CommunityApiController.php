@@ -180,7 +180,7 @@ class CommunityApiController extends BaseController
 
         $communitiesPaginator = $query->with('creator')->latest()->paginate($perPage, ['*'], 'page_number', $page);
 
-        $communitiesPaginator->through(function ($community) use ($userId) {
+        $communitiesPaginator->through(function ($community) use ($userId, $request) {
             $community->members_count = $community->members()->where('status', 'active')->count();
 
             $membership = $community->members()->where('user_id', $userId)->first();
@@ -191,7 +191,12 @@ class CommunityApiController extends BaseController
             $community->is_joined = $membership ? ($membership->status == 'active' && $membership->role == 'member') : false;
             $community->category_name = $community->categories->pluck('group')->implode(', ') ?? null;
 
-            return $community;
+            $row = $community->toArray();
+            $row['creator'] = $community->creator
+                ? (new \App\Http\Resources\Api\User\PublicUserResource($community->creator))->resolve($request)
+                : null;
+
+            return $row;
         });
 
         return $this->responseJsonPaginated(
@@ -230,7 +235,7 @@ class CommunityApiController extends BaseController
     public function show($uuid)
     {
         $userId = auth()->id();
-        $community = Community::with('creator')->where('uuid', $uuid)->first();
+        $community = Community::with('creator:id,uuid,unique_code,name,username,profile_image,bio,is_verified_email,is_active,is_approve,created_at,updated_at')->where('uuid', $uuid)->first();
 
         if (!$community) {
             return response()->json([

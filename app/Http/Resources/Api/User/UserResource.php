@@ -17,7 +17,7 @@ class UserResource extends JsonResource
     public function toArray(Request $request): array
     {
         $viewer = auth()->user();
-        $isSelf = $viewer && $viewer->id === $this->id;
+        $isSelf = $viewer && $viewer->id == $this->id;
 
         // Check if user is favourited by the authenticated viewer
         $isFavourite = false;
@@ -87,7 +87,7 @@ class UserResource extends JsonResource
         $data = [
             'id' => $this->id,
             'uuid' => $this->uuid,
-            'unique_code' => $this->unique_code,
+            // 'unique_code' => $this->unique_code,
             'username' => $this->username,
             'name' => $this->name,
             'profile_image' => $this->image_path,

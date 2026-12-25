@@ -88,12 +88,12 @@ class MatchingController extends BaseController
 
         $users = $query->paginate(10);
 
-        // Keep only up to 3 images per user
-        $users->getCollection()->transform(function ($user) {
-            if ($user->relationLoaded('galleries')) {
-                $user->setRelation('galleries', $user->galleries->take(3)->values());
+        // Keep only up to 3 images per user and serialize only safe public fields
+        $users->getCollection()->transform(function ($feedUser) use ($request) {
+            if ($feedUser->relationLoaded('galleries')) {
+                $feedUser->setRelation('galleries', $feedUser->galleries->take(3)->values());
             }
-            return $user;
+            return (new \App\Http\Resources\Api\User\PublicUserResource($feedUser))->resolve($request);
         });
 
         return response()->json([
@@ -346,7 +346,7 @@ class MatchingController extends BaseController
 
         return response()->json([
             'status' => 'success',
-            'data' => $matches
+            'data' => \App\Http\Resources\Api\User\PublicUserResource::collection($matches)->resolve($request)
         ]);
     }
 
@@ -398,7 +398,7 @@ class MatchingController extends BaseController
 
         return response()->json([
             'status' => 'success',
-            'data' => $user
+            'data' => (new \App\Http\Resources\Api\User\PublicUserResource($user))->resolve(request())
         ]);
     }
 }
