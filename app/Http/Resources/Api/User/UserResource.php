@@ -84,15 +84,12 @@ class UserResource extends JsonResource
             }) ?? 0;
         }
 
-        return [
+        $data = [
             'id' => $this->id,
             'uuid' => $this->uuid,
             'unique_code' => $this->unique_code,
             'username' => $this->username,
             'name' => $this->name,
-            'email' => $this->email,
-            'mobile_number' => $this->mobile_number,
-            'phone_code' => $this->phone_code,
             'profile_image' => $this->image_path,
             'bio' => $this->bio,
             'dob' => $this->profile?->dob ? \Carbon\Carbon::parse($this->profile->dob)->format('Y-m-d') : null,
@@ -115,5 +112,14 @@ class UserResource extends JsonResource
             'approximate_longitude' => $approxLng,
             'approximate_radius_km' => $approxRadius,
         ];
+
+        // Only include private contact fields for the owner's own record
+        if ($isSelf) {
+            $data['email'] = $this->email;
+            $data['mobile_number'] = $this->mobile_number;
+            $data['phone_code'] = $this->phone_code;
+        }
+
+        return $data;
     }
 }

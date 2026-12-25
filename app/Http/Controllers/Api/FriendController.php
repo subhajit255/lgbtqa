@@ -300,6 +300,7 @@ class FriendController extends BaseController
             }
 
             $friends = $query->paginate($perPage, ['*'], 'page_number', $page);
+            $friends->through(fn ($friendRequest) => (new \App\Http\Resources\Api\FriendResource($friendRequest))->resolve($request));
             return $this->responseJsonPaginated(true, 200, 'My friends fetched successfully.', $friends);
         } catch (\Exception $e) {
             logger($e->getMessage() . '-' . $e->getLine() . '-' . $e->getFile());
