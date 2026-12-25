@@ -3,6 +3,8 @@
 namespace App\Http\Resources\Api\User;
 
 use \App\Http\Controllers\Api\MusicController;
+use \App\Models\Notification;
+use \App\Models\PartnerLink;
 use App\Http\Resources\Api\HobbyItemResource;
 use App\Traits\CommonFunction;
 use App\Traits\NotificationTrait;
@@ -68,7 +70,7 @@ class ProfileResource extends JsonResource
             })
             ->exists();
 
-        $linkedPartner = \App\Models\PartnerLink::summaryForProfile($this->resource, auth()->user());
+        $linkedPartner = PartnerLink::summaryForProfile($this->resource, auth()->user());
         $relationshipStatus = $this->profile?->relationship_status ?? ($linkedPartner['relationship_status'] ?? null);
 
         return [
@@ -89,6 +91,12 @@ class ProfileResource extends JsonResource
             'is_ghost_mode' => (bool)$isGhostMode,
             'is_supporter' => (bool)$isSupporter,
             'pause_notifications' => (bool)$this->pause_notifications,
+            'unread_notifications_count' => (auth()->id() === $this->id)
+                ? Notification::query()->where('user_id', $this->id)->where('is_active', 1)->where('is_read', 0)->count()
+                : 0,
+            'unread_messages_count' => (auth()->id() === $this->id)
+                ? array_sum(\App\Http\Controllers\Api\ChatController::unreadCountsByChatForUser((int) $this->id))
+                : 0,
             'created_at' => $this->created_at,
 
             // Profile Details
@@ -101,25 +109,17 @@ class ProfileResource extends JsonResource
             'gender' => $this->profile?->gender ?? null,
             'orientation' => $this->profile?->orientation ?? null,
             'dating_preferences' => is_string($this->profile?->dating_preferences) ? (json_decode($this->profile->dating_preferences, true) ?: array_filter(explode(',', $this->profile->dating_preferences))) : null,
-            'dating_preferances' => is_string($this->profile?->dating_preferences) ? (json_decode($this->profile->dating_preferences, true) ?: array_filter(explode(',', $this->profile->dating_preferences))) : null,
             'relationship_status' => $relationshipStatus,
-            'relationshipStatus' => $relationshipStatus,
             'linked_partner' => $linkedPartner,
             'what_i_am_looking_for' => $this->formatLookingFor($this->profile?->what_i_am_looking_for),
-            'looking_for' => $this->formatLookingFor($this->profile?->what_i_am_looking_for),
-            'lookingFor' => $this->formatLookingFor($this->profile?->what_i_am_looking_for),
             'living_in_country' => $this->profile?->living_in_country ?? null,
             'living_in_city' => $this->profile?->living_in_city ?? null,
             'show_location_on_profile' => (bool)($this->profile?->show_location_on_profile ?? true),
             'currently_traveling' => (bool)($this->profile?->currently_traveling ?? false),
             'languages_spoken' => is_string($this->profile?->languages_spoken) ? (json_decode($this->profile->languages_spoken, true) ?: array_filter(explode(',', $this->profile->languages_spoken))) : null,
-            'languagesSpoken' => is_string($this->profile?->languages_spoken) ? (json_decode($this->profile->languages_spoken, true) ?: array_filter(explode(',', $this->profile->languages_spoken))) : null,
             'languages' => is_string($this->profile?->languages_spoken) ? (json_decode($this->profile->languages_spoken, true) ?: array_filter(explode(',', $this->profile->languages_spoken))) : null,
-            'language' => is_string($this->profile?->languages_spoken) ? (json_decode($this->profile->languages_spoken, true) ?: array_filter(explode(',', $this->profile->languages_spoken))) : null,
             'languages_learning' => is_string($this->profile?->languages_learning) ? (json_decode($this->profile->languages_learning, true) ?: array_filter(explode(',', $this->profile->languages_learning))) : null,
-            'languagesLearning' => is_string($this->profile?->languages_learning) ? (json_decode($this->profile->languages_learning, true) ?: array_filter(explode(',', $this->profile->languages_learning))) : null,
             'languages_written' => is_string($this->profile?->languages_written) ? json_decode($this->profile->languages_written, true) : null,
-            'languagesWritten' => is_string($this->profile?->languages_written) ? json_decode($this->profile->languages_written, true) : null,
             'username' => $this->username,
             'occupation' => $this->profile?->occupation ?? null,
             'weight' => $this->profile?->weight ?? null,
@@ -128,29 +128,17 @@ class ProfileResource extends JsonResource
             'drinking' => $this->profile?->alcohol ?? null,
             'nationality' => is_string($this->profile?->nationality) ? (json_decode($this->profile->nationality, true) ?: $this->profile->nationality) : ($this->profile?->nationality ?? null),
             'coming_out_status' => $this->profile?->coming_out_status ?? null,
-            'comingOutStatus' => $this->profile?->coming_out_status ?? null,
             'show_coming_out_status' => (bool)($this->profile?->show_coming_out_status ?? true),
-            'showComingOutStatus' => (bool)($this->profile?->show_coming_out_status ?? true),
             'religion' => is_string($this->profile?->religion) ? (json_decode($this->profile->religion, true) ?: array_filter(explode(',', $this->profile->religion))) : null,
             'show_religion' => (bool)($this->profile?->show_religion ?? true),
-            'showReligion' => (bool)($this->profile?->show_religion ?? true),
             'political_views' => is_string($this->profile?->political_views) ? (json_decode($this->profile->political_views, true) ?: array_filter(explode(',', $this->profile->political_views))) : null,
-            'politicalViews' => is_string($this->profile?->political_views) ? (json_decode($this->profile->political_views, true) ?: array_filter(explode(',', $this->profile->political_views))) : null,
             'show_political_views' => (bool)($this->profile?->show_political_views ?? true),
-            'showPoliticalViews' => (bool)($this->profile?->show_political_views ?? true),
-            'music_tests' => is_string($this->profile?->music_tests) ? (json_decode($this->profile->music_tests, true) ?: array_filter(explode(',', $this->profile->music_tests))) : null,
-            'Music_taste' => is_string($this->profile?->music_tests) ? (json_decode($this->profile->music_tests, true) ?: array_filter(explode(',', $this->profile->music_tests))) : null,
             'music_taste' => is_string($this->profile?->music_tests) ? (json_decode($this->profile->music_tests, true) ?: array_filter(explode(',', $this->profile->music_tests))) : null,
-            'musicTests' => is_string($this->profile?->music_tests) ? (json_decode($this->profile->music_tests, true) ?: array_filter(explode(',', $this->profile->music_tests))) : null,
-            'musicTaste' => is_string($this->profile?->music_tests) ? (json_decode($this->profile->music_tests, true) ?: array_filter(explode(',', $this->profile->music_tests))) : null,
             'height' => $this->profile?->height ?? null,
             'body_type' => $this->profile?->body_type ?? null,
-            'bodyType' => $this->profile?->body_type ?? null,
             'eye_color' => $this->profile?->eye_color ?? null,
-            'eyeColor' => $this->profile?->eye_color ?? null,
             'eye' => $this->profile?->eye_color ?? null,
             'hair_color' => $this->profile?->hair_color ?? null,
-            'hairColor' => $this->profile?->hair_color ?? null,
             'hair_length' => $this->profile?->hair_length ?? null,
             'tattoos' => $this->profile?->tattoos ?? null,
             'confirm_18_plus' => $this->profile?->confirm_18_plus ?? false,
@@ -159,11 +147,9 @@ class ProfileResource extends JsonResource
             'role_position' => $this->profile?->role_position ?? null,
             'role' => $this->profile?->role_position ?? null,
             'dating_pace' => $this->profile?->dating_pace ?? null,
-            'datingPace' => $this->profile?->dating_pace ?? null,
             'presentation_preference' => $this->profile?->presentation_preference ?? null,
             'presentation' => $this->profile?->presentation_preference ?? null,
             'all_show_on_profile' => (bool)($this->profile?->all_show_on_profile ?? true),
-            'AllshowOnProfile' => (bool)($this->profile?->all_show_on_profile ?? true),
             'allShowOnProfile' => (bool)($this->profile?->all_show_on_profile ?? true),
             'private_album' => $this->profile?->private_album ?? false,
             'agreed_to_terms' => $this->profile?->agreed_to_terms ?? false,
@@ -172,27 +158,16 @@ class ProfileResource extends JsonResource
             'exercise' => $this->profile?->exercise ?? null,
             'diet' => $this->profile?->diet ?? null,
             'sleep_rhythm' => $this->profile?->sleep_rhythm ?? null,
-            'sleepRhythm' => $this->profile?->sleep_rhythm ?? null,
             'kids_have' => $this->profile?->kids_have ?? null,
-            'kidsHave' => $this->profile?->kids_have ?? null,
             'kids_future' => $this->profile?->kids_future ?? null,
-            'kidsFuture' => $this->profile?->kids_future ?? null,
             'pets_current' => is_string($this->profile?->pets_current) ? (json_decode($this->profile->pets_current, true) ?: array_filter(explode(',', $this->profile->pets_current))) : null,
-            'petsCurrent' => is_string($this->profile?->pets_current) ? (json_decode($this->profile->pets_current, true) ?: array_filter(explode(',', $this->profile->pets_current))) : null,
             'pets_future' => $this->profile?->pets_future ?? null,
-            'petsFuture' => $this->profile?->pets_future ?? null,
             'living_preference' => $this->profile?->living_preference ?? null,
-            'livingPreference' => $this->profile?->living_preference ?? null,
             'travel_importance' => $this->profile?->travel_importance ?? null,
-            'travelImportance' => $this->profile?->travel_importance ?? null,
             'preferred_communication' => is_string($this->profile?->preferred_communication) ? (json_decode($this->profile->preferred_communication, true) ?: array_filter(explode(',', $this->profile->preferred_communication))) : null,
-            'preferredCommunication' => is_string($this->profile?->preferred_communication) ? (json_decode($this->profile->preferred_communication, true) ?: array_filter(explode(',', $this->profile->preferred_communication))) : null,
             'love_language' => is_string($this->profile?->love_language) ? (json_decode($this->profile->love_language, true) ?: array_filter(explode(',', $this->profile->love_language))) : null,
-            'loveLanguage' => is_string($this->profile?->love_language) ? (json_decode($this->profile->love_language, true) ?: array_filter(explode(',', $this->profile->love_language))) : null,
             'social_energy' => $this->profile?->social_energy ?? null,
-            'socialEnergy' => $this->profile?->social_energy ?? null,
             'personality_type' => $this->profile?->personality_type ?? null,
-            'personalityType' => $this->profile?->personality_type ?? null,
             'education' => $this->profile?->education ?? null,
             'age_range' => $this->profile?->age_range ?? 1,
             'age_range_min' => $this->profile?->age_range_min ?? null,
@@ -270,7 +245,7 @@ class ProfileResource extends JsonResource
         }
 
         if (is_string($value) && str_contains($value, ',')) {
-            $ids = array_values(array_map('intval', array_filter(array_map('trim', explode(',', $value)), fn ($v) => $v !== '')));
+            $ids = array_values(array_map('intval', array_filter(array_map('trim', explode(',', $value)), fn($v) => $v !== '')));
             return empty($ids) ? null : $ids;
         }
 

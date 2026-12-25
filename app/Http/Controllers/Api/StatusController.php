@@ -74,14 +74,19 @@ class StatusController extends Controller
 
         $paginatedUsers = $query->paginate($perPage, ['*'], 'page_number', $page);
 
-        $paginatedUsers->through(function ($user) {
-            $user->statuses->map(function ($status) {
+        $paginatedUsers->through(function ($user) use ($request) {
+            $userData = (new \App\Http\Resources\Api\User\PublicUserResource($user))->resolve($request);
+            $userData['statuses'] = $user->statuses->map(function ($status) use ($request) {
                 if (in_array($status->type, ['image', 'video']) && $status->content) {
                     $status->content = asset('storage/' . $status->content);
                 }
-                return $status;
-            });
-            return $user;
+                $statusArr = $status->toArray();
+                $statusArr['tagged_user'] = $status->taggedUser
+                    ? (new \App\Http\Resources\Api\User\PublicUserResource($status->taggedUser))->resolve($request)
+                    : null;
+                return $statusArr;
+            })->values()->all();
+            return $userData;
         });
 
         return $this->responseJsonPaginated(
@@ -144,7 +149,7 @@ class StatusController extends Controller
         $statuses->transform(function ($status) {
             $reactionsByUserId = $status->reactions->keyBy('user_id');
 
-            $status->viewers = $status->views->map(function ($view) use ($reactionsByUserId) {
+            $viewers = $status->views->map(function ($view) use ($reactionsByUserId) {
                 $user = $view->user;
                 if ($user) {
                     $reaction = $reactionsByUserId->get($user->id);
@@ -155,7 +160,13 @@ class StatusController extends Controller
 
             unset($status->views);
             unset($status->reactions);
-            return $status;
+
+            $statusArr = $status->toArray();
+            $statusArr['viewers'] = $viewers;
+            $statusArr['tagged_user'] = $status->taggedUser
+                ? (new \App\Http\Resources\Api\User\PublicUserResource($status->taggedUser))->resolve(request())
+                : null;
+            return $statusArr;
         });
 
         return response()->json([
@@ -597,11 +608,15 @@ class StatusController extends Controller
             ->with('taggedUser')->latest('statuses.created_at')
             ->paginate($perPage, ['*'], 'page_number', $page);
 
-        $statusesPaginator->through(function ($status) {
+        $statusesPaginator->through(function ($status) use ($request) {
             if (in_array($status->type, ['image', 'video']) && $status->content) {
                 $status->content = asset('storage/' . $status->content);
             }
-            return $status;
+            $statusArr = $status->toArray();
+            $statusArr['tagged_user'] = $status->taggedUser
+                ? (new \App\Http\Resources\Api\User\PublicUserResource($status->taggedUser))->resolve($request)
+                : null;
+            return $statusArr;
         });
 
         return $this->responseJsonPaginated(
@@ -668,14 +683,19 @@ class StatusController extends Controller
 
             $paginatedUsers = $query->paginate($perPage, ['*'], 'page_number', $page);
 
-            $paginatedUsers->through(function ($user) {
-                $user->statuses->map(function ($status) {
+            $paginatedUsers->through(function ($user) use ($request) {
+                $userData = (new \App\Http\Resources\Api\User\PublicUserResource($user))->resolve($request);
+                $userData['statuses'] = $user->statuses->map(function ($status) use ($request) {
                     if (in_array($status->type, ['image', 'video']) && $status->content) {
                         $status->content = asset('storage/' . $status->content);
                     }
-                    return $status;
-                });
-                return $user;
+                    $statusArr = $status->toArray();
+                    $statusArr['tagged_user'] = $status->taggedUser
+                        ? (new \App\Http\Resources\Api\User\PublicUserResource($status->taggedUser))->resolve($request)
+                        : null;
+                    return $statusArr;
+                })->values()->all();
+                return $userData;
             });
 
             return $this->responseJsonPaginated(

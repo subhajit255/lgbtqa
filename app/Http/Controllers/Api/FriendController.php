@@ -121,6 +121,8 @@ class FriendController extends BaseController
             ->where('status', 'pending')
             ->paginate($perPage, ['*'], 'page_number', $page);
 
+        $requestsPaginator->through(fn ($friendRequest) => (new \App\Http\Resources\Api\FriendResource($friendRequest))->resolve($request));
+
         return $this->responseJsonPaginated(true, 200, 'Pending friend requests fetched.', $requestsPaginator);
     }
 

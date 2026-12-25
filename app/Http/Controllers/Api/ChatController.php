@@ -40,12 +40,43 @@ class ChatController extends BaseController
             ->latest('updated_at')
             ->paginate($perPage, ['*'], 'page_number', $page);
 
-        return $this->responseJsonPaginated(
+        $unreadByChat = self::unreadCountsByChatForUser((int) $user->id);
+
+        $chatsPaginator->getCollection()->transform(function ($chat) use ($unreadByChat) {
+            $chat->unread_count = (int) ($unreadByChat[$chat->id] ?? 0);
+            return $chat;
+        });
+
+        $payload = $this->responseJsonPaginated(
             true,
             200,
             'Chats retrieved successfully',
             $chatsPaginator
-        );
+        )->getData(true);
+        $payload['unread_messages_count'] = (int) array_sum($unreadByChat);
+
+        return response()->json($payload, 200);
+    }
+
+    /**
+     * Get unread message counts grouped by chat_id for a user.
+     *
+     * @return array<int, int>
+     */
+    public static function unreadCountsByChatForUser(int $userId): array
+    {
+        return \Illuminate\Support\Facades\DB::table('messages')
+            ->join('chat_participants', function ($join) use ($userId) {
+                $join->on('messages.chat_id', '=', 'chat_participants.chat_id')
+                    ->where('chat_participants.user_id', '=', $userId);
+            })
+            ->where('messages.sender_id', '!=', $userId)
+            ->whereRaw('messages.id > COALESCE(chat_participants.last_read_message_id, 0)')
+            ->selectRaw('messages.chat_id, COUNT(messages.id) as unread_count')
+            ->groupBy('messages.chat_id')
+            ->pluck('unread_count', 'chat_id')
+            ->map(fn ($count) => (int) $count)
+            ->all();
     }
 
     /**

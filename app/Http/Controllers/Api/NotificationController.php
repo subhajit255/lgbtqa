@@ -44,7 +44,6 @@ class NotificationController extends BaseController
             $query = Notification::with('referencedUser')
                 ->where('user_id', $user->id)
                 ->where('is_active', 1)
-                ->where('is_read', 0)
                 ->latest(); // Descending order by created_at
 
             if ($statusFilter === 'unread') {
@@ -52,6 +51,11 @@ class NotificationController extends BaseController
             } elseif ($statusFilter === 'read') {
                 $query->where('is_read', 1);
             }
+
+            $unreadCount = Notification::where('user_id', $user->id)
+                ->where('is_active', 1)
+                ->where('is_read', 0)
+                ->count();
 
             $perPage = $request->input('per_page') ?? 10;
             $page = $request->input('page_number') ?? $request->input('page_no') ?? $request->input('page') ?? 1;
@@ -76,7 +80,10 @@ class NotificationController extends BaseController
                 return $notification;
             });
 
-            return $this->responseJsonPaginated(true, 200, 'Notifications retrieved successfully', $notificationsPaginator);
+            $payload = $this->responseJsonPaginated(true, 200, 'Notifications retrieved successfully', $notificationsPaginator)->getData(true);
+            $payload['unread_notifications_count'] = $unreadCount;
+
+            return response()->json($payload, 200);
         } catch (\Throwable $th) {
             return $this->responseJson(false, 500, config('constants.CATCH_ERROR_MSG'), errorLogAndReturn($th));
         }
